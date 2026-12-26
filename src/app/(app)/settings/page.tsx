@@ -4,6 +4,7 @@ import * as React from "react";
 import { RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useFleetStore } from "@/stores/fleet-store";
+import { ENTERPRISE_ROLES } from "@/lib/auth/permissions";
 import type { FleetSettings, UserRole } from "@/types/fleet";
 import { formatDateTime, formatINR } from "@/lib/format";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -314,12 +315,17 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Role-Based Access Control (RBAC)</CardTitle>
-                <CardDescription>Preview role-scoped permissions across Admin, Fleet Manager, Dispatcher, Driver, and Customer</CardDescription>
+                <div className="flex items-center gap-2">
+                  <CardTitle>Role-Based Access Control (Simulated Role)</CardTitle>
+                  <Badge tone="neutral">Demo Access</Badge>
+                </div>
+                <CardDescription>
+                  Preview simulated frontend permissions across all 9 enterprise roles. Frontend role switching does not enforce real backend security.
+                </CardDescription>
               </div>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              {(["Admin", "Fleet Manager", "Dispatcher", "Driver", "Customer"] as UserRole[]).map((role) => (
+              {(["Admin", ...ENTERPRISE_ROLES] as UserRole[]).map((role) => (
                 <Button
                   key={role}
                   type="button"
@@ -434,7 +440,7 @@ export default function SettingsPage() {
         open={resetOpen}
         onOpenChange={setResetOpen}
         title="Reset all demo data and settings?"
-        description="Restores the 100 vehicles, 75 drivers, 500 shipments, 50 routes, 80 maintenance records, and default settings."
+        description="Restores FleetX Demo Logistics (100 vehicles, 75 drivers, 500 shipments, 50 routes, 80 maintenance records), Chennai Express Logistics (25 vehicles, 80 shipments), Southern Cargo Solutions (40 vehicles, 120 shipments), and default settings."
         confirmLabel="Reset Demo Data"
         destructive
         onConfirm={() => {

@@ -62,6 +62,7 @@ export default function ReportsPage() {
   const maintenance = useFleetStore((s) => s.maintenance);
   const fastag = useFleetStore((s) => s.fastagTransactions);
   const complianceDocs = useFleetStore((s) => s.complianceDocs);
+  const selectedOrg = useFleetStore((s) => s.selectedOrg);
 
   const [selectedId, setSelectedId] = React.useState<ReportId>("fleet-performance");
   const [dateWindow, setDateWindow] = React.useState("30");
@@ -161,8 +162,9 @@ export default function ReportsPage() {
 
   const handleDownload = (id: ReportId = selectedId) => {
     setSelectedId(id);
-    exportToCsv(`fleetx-${id}-${dateWindow}d`, reportRows);
-    toast.success(`Downloaded ${REPORT_DEFS.find((r) => r.id === id)?.title} report (CSV)`);
+    const orgSlug = selectedOrg.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    exportToCsv(`fleetx-${orgSlug}-${id}-${dateWindow}d`, reportRows);
+    toast.success(`Downloaded ${REPORT_DEFS.find((r) => r.id === id)?.title} report for ${selectedOrg}`);
   };
 
   return (

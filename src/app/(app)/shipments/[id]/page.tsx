@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Check, Download, FileCheck2 } from "lucide-react";
+import { ArrowLeft, Archive, Check, Download, FileCheck2, RotateCcw } from "lucide-react";
 import {
   downloadPodReceipt,
   PodCaptureDialog,
@@ -54,20 +54,29 @@ const NEXT_STATUS_MAP: Partial<Record<ShipmentStatus, ShipmentStatus>> = {
 
 export default function ShipmentDetailPage() {
   const params = useParams<{ id: string }>();
-  const shipments = useFleetStore((s) => s.shipments);
+  const activeOrganizationId = useFleetStore((s) => s.activeOrganizationId);
+  const selectedOrg = useFleetStore((s) => s.selectedOrg);
+  const shipmentsByOrg = useFleetStore((s) => s.shipmentsByOrg);
+  const vehiclesByOrg = useFleetStore((s) => s.vehiclesByOrg);
   const routes = useFleetStore((s) => s.routes);
-  const vehicles = useFleetStore((s) => s.vehicles);
   const drivers = useFleetStore((s) => s.drivers);
   const proofsOfDelivery = useFleetStore((s) => s.proofsOfDelivery);
-  const advanceShipmentStatus = useFleetStore((s) => s.advanceShipmentStatus);
+  const transitionShipmentResult = useFleetStore((s) => s.transitionShipmentResult);
+  const archiveShipment = useFleetStore((s) => s.archiveShipment);
+  const restoreShipment = useFleetStore((s) => s.restoreShipment);
   const [podOpen, setPodOpen] = React.useState(false);
 
-  const shipment = shipments.find((s) => s.id === params.id);
+  const orgShipments = shipmentsByOrg[activeOrganizationId] ?? [];
+  const orgVehicles = vehiclesByOrg[activeOrganizationId] ?? [];
+  const shipment = orgShipments.find((s) => s.id === params.id);
 
   if (!shipment) {
     return (
       <div className="flex flex-col items-start gap-4">
-        <PageHeader title="Shipment not found" description="No shipment matches this ID." />
+        <PageHeader
+          title="Shipment not found"
+          description={`No shipment matches this ID inside ${selectedOrg}.`}
+        />
         <Button variant="outline" asChild>
           <Link href="/shipments">
             <ArrowLeft className="size-3.5" strokeWidth={1.75} />
@@ -79,7 +88,7 @@ export default function ShipmentDetailPage() {
   }
 
   const route = routes.find((r) => r.id === shipment.routeId);
-  const vehicle = vehicles.find((v) => v.id === shipment.assignedVehicleId);
+  const vehicle = orgVehicles.find((v) => v.id === shipment.assignedVehicleId);
   const driver = drivers.find((d) => d.id === shipment.assignedDriverId);
   const pod = proofsOfDelivery.find((p) => p.shipmentId === shipment.id);
   const nextStatus = NEXT_STATUS_MAP[shipment.status];
@@ -130,13 +139,42 @@ export default function ShipmentDetailPage() {
               <Button
                 size="sm"
                 onClick={() => {
-                  advanceShipmentStatus(shipment.id, nextStatus);
-                  toast.success(`Shipment moved to ${nextStatus}`);
+                  const res = transitionShipmentResult(shipment.id, nextStatus);
+                  if (res.ok) {
+                    toast.success(`Shipment moved to ${nextStatus}`);
+                  } else {
+                    toast.error(res.error);
+                  }
                 }}
               >
                 Advance to {nextStatus}
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (shipment.archivedAt) {
+                  restoreShipment(shipment.id);
+                  toast.success(`Restored shipment ${shipment.id}`);
+                } else {
+                  archiveShipment(shipment.id);
+                  toast.success(`Archived shipment ${shipment.id}`);
+                }
+              }}
+            >
+              {shipment.archivedAt ? (
+                <>
+                  <RotateCcw className="size-3.5" strokeWidth={1.75} />
+                  Restore
+                </>
+              ) : (
+                <>
+                  <Archive className="size-3.5" strokeWidth={1.75} />
+                  Archive
+                </>
+              )}
+            </Button>
           </div>
         }
       />
@@ -228,11 +266,16 @@ export default function ShipmentDetailPage() {
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-heading text-[13px] font-medium text-[#17191C]">
-                    {ev.status}
+                    {ev.previousStatus ? `${ev.previousStatus} -> ${ev.status}` : ev.status}
                   </span>
                   <span className="text-[11.5px] text-[#9AA0A8] tabular-nums">
                     {formatDateTime(ev.timestampIso)}
                   </span>
+                  {ev.actor && (
+                    <span className="text-[11px] text-[#737982]">
+                      by {ev.actor}
+                    </span>
+                  )}
                 </div>
                 <p className="text-[12.5px] text-[#58606B]">{ev.note}</p>
                 <p className="text-[11.5px] text-[#9AA0A8]">{ev.location}</p>

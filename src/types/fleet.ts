@@ -21,6 +21,8 @@ export interface LatLng {
 
 export interface Vehicle {
   id: string;
+  organizationId?: string;
+  vehicleNumber?: string;
   registrationNumber: string;
   type: VehicleType;
   manufacturer: string;
@@ -28,6 +30,7 @@ export interface Vehicle {
   year: number;
   fuelType: FuelType;
   capacityKg: number;
+  capacityUnit?: "kg" | "tons";
   assignedDriverId: string | null;
   currentRouteId: string | null;
   currentShipmentId: string | null;
@@ -44,6 +47,11 @@ export interface Vehicle {
   nextServiceDate: string;
   etaIso: string | null;
   lastUpdatedIso: string;
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+  updatedBy?: string;
+  archivedAt?: string | null;
 }
 
 export type DriverStatus =
@@ -94,16 +102,22 @@ export type ShipmentType =
   | "Pharmaceuticals"
   | "Electronics";
 
+export type ShipmentPriority = "Standard" | "Express" | "Priority";
+
 export interface ShipmentTimelineEvent {
   id: string;
+  previousStatus?: ShipmentStatus;
   status: ShipmentStatus;
   location: string;
   timestampIso: string;
+  actor?: string;
   note: string;
 }
 
 export interface Shipment {
   id: string;
+  organizationId?: string;
+  shipmentNumber?: string;
   trackingNumber: string;
   origin: string;
   destination: string;
@@ -114,13 +128,20 @@ export interface Shipment {
   routeId: string;
   weightKg: number;
   type: ShipmentType;
+  priority?: ShipmentPriority;
   valueInr: number;
   createdDate: string;
   expectedDeliveryDate: string;
   actualDeliveryDate: string | null;
   status: ShipmentStatus;
   onTime: boolean | null;
+  deliveryNotes?: string;
   timeline: ShipmentTimelineEvent[];
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+  updatedBy?: string;
+  archivedAt?: string | null;
 }
 
 export type RouteStatus = "Active" | "Scheduled" | "Delayed" | "Completed";
@@ -265,12 +286,54 @@ export interface FleetSettings {
 // Advanced Enterprise & Control Tower Types
 // ============================================================
 
-export type UserRole =
-  | "Admin"
+export type EnterpriseRole =
+  | "Super Administrator"
+  | "Organization Administrator"
   | "Fleet Manager"
   | "Dispatcher"
   | "Driver"
-  | "Customer";
+  | "Maintenance Manager"
+  | "Finance Manager"
+  | "Customer"
+  | "Read-only Auditor";
+
+export type UserRole =
+  | "Admin"
+  | EnterpriseRole;
+
+export type OrganizationStatus = "Active" | "Archived";
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  industry: string;
+  email: string;
+  phone: string;
+  website: string;
+  address: string;
+  city: string;
+  state: string;
+  country: string;
+  logo: string;
+  status: OrganizationStatus;
+  createdAt: string;
+  updatedAt: string;
+  driverCountHint?: number;
+}
+
+export type MembershipStatus = "Active" | "Inactive";
+
+export interface OrganizationMember {
+  id: string;
+  organizationId: string;
+  name: string;
+  email: string;
+  role: EnterpriseRole;
+  membershipStatus: MembershipStatus;
+  joinedAt: string;
+}
 
 export type DispatchStatus =
   | "Pending Approval"

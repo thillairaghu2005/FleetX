@@ -266,7 +266,8 @@ export default function DashboardPage() {
   );
 
   const handleExportSummary = () => {
-    exportToCsv("fleetx-overview-summary", [
+    exportToCsv(`fleetx-overview-${selectedOrg.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, [
+      { metric: "Organization", value: selectedOrg },
       { metric: "Total Vehicles", value: kpis.totalVehicles },
       { metric: "Active Vehicles", value: kpis.activeVehicles },
       { metric: "In Transit Vehicles", value: kpis.inTransitVehicles },

@@ -47,6 +47,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlobalCopilotDrawer } from "@/components/copilot/copilot-drawer";
+import { OrganizationFormDialog } from "@/components/organizations/organization-form-dialog";
+import { ENTERPRISE_ROLES } from "@/lib/auth/permissions";
 import {
   Dialog,
   DialogContent,
@@ -103,6 +105,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { label: "Notifications", href: "/notifications", icon: Bell },
       { label: "Analytics", href: "/analytics", icon: BarChart3 },
       { label: "Reports", href: "/reports", icon: FileText },
+      { label: "Organizations", href: "/organizations", icon: Building2 },
       { label: "System Health", href: "/system-health", icon: Activity },
       { label: "Driver PWA", href: "/driver/dashboard", icon: Truck },
     ],
@@ -134,22 +137,14 @@ const ROUTE_LABELS: Record<string, string> = {
   notifications: "Notifications",
   analytics: "Analytics",
   reports: "Reports",
+  organizations: "Organizations",
   "system-health": "System Health",
   settings: "Settings",
 };
 
-const ORGS = [
-  "South India Operations",
-  "West Corridor Hub",
-  "All Regional Divisions",
-];
-
 const ROLES: UserRole[] = [
   "Admin",
-  "Fleet Manager",
-  "Dispatcher",
-  "Driver",
-  "Customer",
+  ...ENTERPRISE_ROLES,
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -163,6 +158,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [resetConfirmOpen, setResetConfirmOpen] = React.useState(false);
+  const [createOrgOpen, setCreateOrgOpen] = React.useState(false);
 
   const mobileOpen = activeMenu?.kind === "mobile" && activeMenu.path === pathname;
   const notifOpen = activeMenu?.kind === "notif" && activeMenu.path === pathname;
@@ -170,7 +166,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const profileOpen = activeMenu?.kind === "profile" && activeMenu.path === pathname;
 
   const setMobileOpen = React.useCallback(
-    (open: boolean) => setActiveMenu(open ? { kind: "mobile", path: pathname } : null),
+    (open: boolean) =>
+      setActiveMenu((prev) =>
+        open
+          ? { kind: "mobile", path: pathname }
+          : prev?.kind === "mobile"
+          ? null
+          : prev
+      ),
     [pathname]
   );
   const setNotifOpen = React.useCallback(
@@ -178,7 +181,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setActiveMenu((prev) => {
         const cur = prev?.kind === "notif" && prev.path === pathname;
         const next = typeof open === "function" ? open(cur) : open;
-        return next ? { kind: "notif", path: pathname } : null;
+        if (next) return { kind: "notif", path: pathname };
+        return prev?.kind === "notif" ? null : prev;
       }),
     [pathname]
   );
@@ -187,7 +191,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setActiveMenu((prev) => {
         const cur = prev?.kind === "org" && prev.path === pathname;
         const next = typeof open === "function" ? open(cur) : open;
-        return next ? { kind: "org", path: pathname } : null;
+        if (next) return { kind: "org", path: pathname };
+        return prev?.kind === "org" ? null : prev;
       }),
     [pathname]
   );
@@ -196,14 +201,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setActiveMenu((prev) => {
         const cur = prev?.kind === "profile" && prev.path === pathname;
         const next = typeof open === "function" ? open(cur) : open;
-        return next ? { kind: "profile", path: pathname } : null;
+        if (next) return { kind: "profile", path: pathname };
+        return prev?.kind === "profile" ? null : prev;
       }),
     [pathname]
   );
 
   const notifications = useFleetStore((s) => s.notifications);
+  const organizations = useFleetStore((s) => s.organizations);
+  const activeOrganizationId = useFleetStore((s) => s.activeOrganizationId);
+  const vehiclesByOrg = useFleetStore((s) => s.vehiclesByOrg);
+  const shipmentsByOrg = useFleetStore((s) => s.shipmentsByOrg);
+  const switchOrganization = useFleetStore((s) => s.switchOrganization);
+  const createOrganization = useFleetStore((s) => s.createOrganization);
+  const persistenceStatus = useFleetStore((s) => s.persistenceStatus);
+  const clearPersistenceNotice = useFleetStore((s) => s.clearPersistenceNotice);
   const selectedOrg = useFleetStore((s) => s.selectedOrg);
-  const setSelectedOrg = useFleetStore((s) => s.setSelectedOrg);
   const userRole = useFleetStore((s) => s.userRole);
   const setUserRole = useFleetStore((s) => s.setUserRole);
   const copilotOpen = useFleetStore((s) => s.copilotOpen);
@@ -218,6 +231,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     hydrateFromStorage();
   }, [hydrateFromStorage]);
+
+  React.useEffect(() => {
+    if (persistenceStatus.notice) {
+      toast.info(persistenceStatus.notice);
+      clearPersistenceNotice();
+    }
+  }, [persistenceStatus.notice, clearPersistenceNotice]);
 
   // Track recently viewed detail/module pages
   React.useEffect(() => {
@@ -543,6 +563,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 FleetX
               </Link>
+              <span className="text-[#CBD1D9] hidden md:inline">/</span>
+              <Link
+                href="/organizations"
+                className="hidden md:inline text-[#737982] hover:text-[#17191C] truncate max-w-[170px]"
+              >
+                {selectedOrg}
+              </Link>
               {breadcrumbs.map((bc) => (
                 <React.Fragment key={bc.href}>
                   <span className="text-[#CBD1D9] hidden sm:inline">/</span>
@@ -592,41 +619,90 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="hidden sm:inline">Copilot</span>
             </Button>
 
-            {/* Organization Selector */}
-            <div className="relative hidden xl:block">
+            {/* Organization Switcher */}
+            <div className="relative hidden sm:block">
               <button
                 type="button"
-                onClick={() => {
-                  setOrgOpen((v) => !v);
-                  setNotifOpen(false);
-                  setProfileOpen(false);
-                }}
+                aria-label={`Switch active organization: ${selectedOrg}`}
+                onClick={() => setOrgOpen((v) => !v)}
                 className="flex h-8 items-center gap-1.5 rounded-md border border-[#E9EBEF] bg-white px-2.5 text-[12.5px] font-heading text-[#17191C] hover:bg-[#F8F9FB] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <span className="max-w-[145px] truncate">{selectedOrg}</span>
+                <Building2 className="size-3.5 text-[#737982] shrink-0" strokeWidth={1.75} />
+                <span className="max-w-[165px] truncate">{selectedOrg}</span>
                 <ChevronDown className="size-3.5 text-[#737982]" strokeWidth={1.75} />
               </button>
               {orgOpen && (
-                <div className="absolute right-0 mt-1.5 w-56 rounded-md border border-[#E9EBEF] bg-white p-1 shadow-md z-40">
-                  {ORGS.map((org) => (
-                    <button
-                      key={org}
-                      type="button"
-                      onClick={() => {
-                        setSelectedOrg(org);
-                        setOrgOpen(false);
-                        toast.success(`Switched tenant branch to ${org}`);
-                      }}
-                      className={cn(
-                        "flex w-full items-center justify-between rounded-sm px-2.5 py-2 text-left text-[12.5px] cursor-pointer",
-                        selectedOrg === org
-                          ? "bg-[#EEF2F7] text-[#172B4D] font-medium"
-                          : "text-[#17191C] hover:bg-[#F4F5F7]"
-                      )}
-                    >
-                      <span>{org}</span>
-                    </button>
-                  ))}
+                <div className="absolute right-0 mt-1.5 w-72 rounded-md border border-[#E9EBEF] bg-white p-1.5 shadow-md z-40">
+                  <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-[#E9EBEF] mb-1">
+                    <span className="font-heading text-[11px] font-medium text-[#737982]">
+                      Simulated Organizations
+                    </span>
+                    <span className="text-[10.5px] text-[#9AA0A8]">Demo Mode</span>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto flex flex-col gap-0.5">
+                    {organizations
+                      .filter((o) => o.status === "Active")
+                      .map((org) => {
+                        const vCount = (vehiclesByOrg[org.id] ?? []).filter(
+                          (v) => !v.archivedAt
+                        ).length;
+                        const sCount = (shipmentsByOrg[org.id] ?? []).filter(
+                          (s) => !s.archivedAt
+                        ).length;
+                        const active = org.id === activeOrganizationId;
+                        return (
+                          <button
+                            key={org.id}
+                            type="button"
+                            onClick={() => {
+                              const res = switchOrganization(org.id);
+                              setOrgOpen(false);
+                              if (res.ok) {
+                                toast.success(`Switched organization to ${org.name}`);
+                              } else if (res.error) {
+                                toast.error(res.error);
+                              }
+                            }}
+                            className={cn(
+                              "flex w-full flex-col gap-0.5 rounded-sm px-2.5 py-2 text-left text-[12.5px] cursor-pointer",
+                              active
+                                ? "bg-[#EEF2F7] text-[#172B4D]"
+                                : "text-[#17191C] hover:bg-[#F4F5F7]"
+                            )}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-heading font-medium truncate">
+                                {org.name}
+                              </span>
+                              <span className="text-[10.5px] text-[#737982] shrink-0">
+                                {active ? "Active" : org.status}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-[#737982] truncate">
+                              {org.city}, {org.state} · {vCount} vehicles · {sCount} shipments
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                  <div className="my-1 border-t border-[#E9EBEF]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrgOpen(false);
+                      setCreateOrgOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-[12.5px] font-heading text-[#172B4D] hover:bg-[#F4F5F7] cursor-pointer"
+                  >
+                    Create organization
+                  </button>
+                  <Link
+                    href="/organizations"
+                    onClick={() => setOrgOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-[12.5px] text-[#58606B] hover:bg-[#F4F5F7]"
+                  >
+                    Manage organizations
+                  </Link>
                 </div>
               )}
             </div>
@@ -636,11 +712,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 aria-label={`Notifications, ${unreadCount} unread`}
-                onClick={() => {
-                  setNotifOpen((v) => !v);
-                  setOrgOpen(false);
-                  setProfileOpen(false);
-                }}
+                onClick={() => setNotifOpen((v) => !v)}
                 className="relative flex size-8 items-center justify-center rounded-md border border-[#E9EBEF] bg-white text-[#58606B] hover:bg-[#F8F9FB] hover:text-[#17191C] transition-colors cursor-pointer"
               >
                 <Bell className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -721,11 +793,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="relative">
               <button
                 type="button"
-                onClick={() => {
-                  setProfileOpen((v) => !v);
-                  setNotifOpen(false);
-                  setOrgOpen(false);
-                }}
+                onClick={() => setProfileOpen((v) => !v)}
                 className="flex h-8 items-center gap-2 rounded-md border border-[#E9EBEF] bg-white pl-1.5 pr-2.5 text-[12.5px] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
               >
                 <span className="sr-only">User profile menu: </span>
@@ -740,23 +808,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
               </button>
               {profileOpen && (
-                <div className="absolute right-0 mt-1.5 w-56 rounded-md border border-[#E9EBEF] bg-white p-1.5 shadow-md z-40">
+                <div className="absolute right-0 mt-1.5 w-64 rounded-md border border-[#E9EBEF] bg-white p-1.5 shadow-md z-40">
                   <div className="px-2.5 py-2 border-b border-[#E9EBEF] mb-1">
-                    <p className="font-heading text-[12.5px] font-medium text-[#17191C]">
-                      Raghav Venkat
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-heading text-[12.5px] font-medium text-[#17191C]">
+                        Raghav Venkat
+                      </p>
+                      <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5 text-[10px] text-[#58606B]">
+                        Simulated Role
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#737982] truncate mt-0.5">
+                      {selectedOrg}
                     </p>
-                    <p className="text-[11px] text-[#737982]">Role-Based Access Preview</p>
                   </div>
                   <div className="px-2 py-1">
-                    <p className="text-[10.5px] font-heading text-[#9AA0A8] mb-1">Switch Role</p>
-                    <div className="flex flex-wrap gap-1">
+                    <p className="text-[10.5px] font-heading text-[#9AA0A8] mb-1">
+                      Demo Access Role
+                    </p>
+                    <div className="flex flex-wrap gap-1 max-h-36 overflow-y-auto">
                       {ROLES.map((r) => (
                         <button
                           key={r}
                           type="button"
                           onClick={() => {
                             setUserRole(r);
-                            toast.success(`Switched UI role to ${r}`);
+                            toast.success(`Switched simulated role to ${r}`);
                           }}
                           className={cn(
                             "rounded px-2 py-0.5 text-[11px] font-heading cursor-pointer",
@@ -772,11 +849,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                   <div className="my-1 border-t border-[#E9EBEF]" />
                   <Link
+                    href="/organizations"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-[12.5px] text-[#17191C] hover:bg-[#F4F5F7]"
+                  >
+                    <Building2 className="size-3.5 text-[#737982]" strokeWidth={1.75} />
+                    Organizations &amp; Members
+                  </Link>
+                  <Link
                     href="/settings"
-                    className="flex w-full items-center gap-2 rounded-sm px-2.5 py-2 text-[12.5px] text-[#17191C] hover:bg-[#F4F5F7]"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-[12.5px] text-[#17191C] hover:bg-[#F4F5F7]"
                   >
                     <Settings className="size-3.5 text-[#737982]" strokeWidth={1.75} />
-                    Settings & Governance
+                    Settings &amp; Governance
                   </Link>
                   <button
                     type="button"
@@ -784,7 +870,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       setProfileOpen(false);
                       setResetConfirmOpen(true);
                     }}
-                    className="flex w-full items-center gap-2 rounded-sm px-2.5 py-2 text-[12.5px] text-[#8F2424] hover:bg-[#FBF2F2] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-[12.5px] text-[#8F2424] hover:bg-[#FBF2F2] cursor-pointer"
                   >
                     <RotateCcw className="size-3.5" strokeWidth={1.75} />
                     Reset Demo Data
@@ -1009,16 +1095,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onClose={() => setCopilotOpen(false)}
       />
 
+      <OrganizationFormDialog
+        open={createOrgOpen}
+        onOpenChange={setCreateOrgOpen}
+        onSubmit={(input, opts) => createOrganization(input, opts)}
+        onSuccess={(org) => {
+          switchOrganization(org.id);
+          toast.success(`Created and switched to ${org.name}`);
+        }}
+      />
+
       <ConfirmDialog
         open={resetConfirmOpen}
         onOpenChange={setResetConfirmOpen}
         title="Reset all demo data?"
-        description="This restores all 100 vehicles, 75 drivers, 500 shipments, 50 routes, 80 maintenance records, and enterprise logs back to the initial FleetX dataset."
+        description="This restores FleetX Demo Logistics (100 vehicles, 500 shipments), Chennai Express Logistics (25 vehicles, 80 shipments), Southern Cargo Solutions (40 vehicles, 120 shipments), and clears custom browser edits."
         confirmLabel="Reset Demo Data"
         destructive
         onConfirm={() => {
           resetDemoData();
-          toast.success("Demo dataset restored to initial state");
+          toast.success("Demo datasets restored across all predefined organizations");
         }}
       />
     </div>

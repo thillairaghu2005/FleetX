@@ -3,19 +3,23 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { type ColumnDef } from "@tanstack/react-table";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, Eye, Pencil, Plus, RotateCcw, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { useFleetStore } from "@/stores/fleet-store";
+import { useVehicleStore } from "@/stores/vehicle-store";
+import { useActiveOrganization } from "@/hooks/use-active-organization";
+import { hasUiPermission } from "@/lib/auth/permissions";
 import type { FuelType, Vehicle, VehicleStatus, VehicleType } from "@/types/fleet";
 import { exportToCsv } from "@/lib/csv";
 import { formatDate, formatKm } from "@/lib/format";
 import { validateUploadFile } from "@/lib/security/sanitize";
-import { validateWithSchema, vehicleSchema } from "@/lib/validation/schemas";
+import { vehicleSchema } from "@/lib/validation/schemas";
 import { PageHeader } from "@/components/layout/page-header";
 import { MetricTile } from "@/components/layout/metric-tile";
 import { DataTable, SortableHeader } from "@/components/tables/data-table";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -86,33 +90,52 @@ const EMPTY_FORM: VehicleFormState = {
 
 export default function VehiclesPage() {
   const router = useRouter();
-  const vehicles = useFleetStore((s) => s.vehicles);
   const drivers = useFleetStore((s) => s.drivers);
-  const addVehicle = useFleetStore((s) => s.addVehicle);
-  const updateVehicle = useFleetStore((s) => s.updateVehicle);
-  const deleteVehicle = useFleetStore((s) => s.deleteVehicle);
-  const bulkUpdateVehicleStatus = useFleetStore((s) => s.bulkUpdateVehicleStatus);
-  const importVehiclesBatch = useFleetStore((s) => s.importVehiclesBatch);
+  const userRole = useFleetStore((s) => s.userRole);
+  const initializeSampleDataForOrg = useFleetStore((s) => s.initializeSampleDataForOrg);
+  const { activeOrganization, activeOrganizationId } = useActiveOrganization();
+  const {
+    allOrgVehicles,
+    vehicles: activeVehicles,
+    createVehicleResult,
+    updateVehicleResult,
+    archiveVehicle,
+    restoreVehicle,
+    bulkUpdateVehicleStatus,
+    bulkArchiveVehicles,
+    importVehiclesBatch,
+  } = useVehicleStore();
+
+  const canCreate = hasUiPermission(userRole, "vehicles:create");
+  const canEdit = hasUiPermission(userRole, "vehicles:edit");
+  const canArchive = hasUiPermission(userRole, "vehicles:archive");
 
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [typeFilter, setTypeFilter] = React.useState("all");
   const [fuelFilter, setFuelFilter] = React.useState("all");
+  const [archiveView, setArchiveView] = React.useState<"active" | "archived" | "all">("active");
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Vehicle | null>(null);
   const [form, setForm] = React.useState<VehicleFormState>(EMPTY_FORM);
   const [formError, setFormError] = React.useState("");
-  const [deleteTarget, setDeleteTarget] = React.useState<Vehicle | null>(null);
+  const [archiveTarget, setArchiveTarget] = React.useState<Vehicle | null>(null);
 
   const driverMap = React.useMemo(
     () => new Map(drivers.map((d) => [d.id, d.name])),
     [drivers]
   );
 
+  const scopedBase = React.useMemo(() => {
+    if (archiveView === "active") return activeVehicles;
+    if (archiveView === "archived") return allOrgVehicles.filter((v) => Boolean(v.archivedAt));
+    return allOrgVehicles;
+  }, [archiveView, activeVehicles, allOrgVehicles]);
+
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    return vehicles.filter((v) => {
+    return scopedBase.filter((v) => {
       if (statusFilter !== "all" && v.status !== statusFilter) return false;
       if (typeFilter !== "all" && v.type !== typeFilter) return false;
       if (fuelFilter !== "all" && v.fuelType !== fuelFilter) return false;
@@ -129,25 +152,28 @@ export default function VehiclesPage() {
         driverName.includes(q)
       );
     });
-  }, [vehicles, search, statusFilter, typeFilter, fuelFilter, driverMap]);
+  }, [scopedBase, search, statusFilter, typeFilter, fuelFilter, driverMap]);
 
   const counts = React.useMemo(
     () => ({
-      total: vehicles.length,
-      inTransit: vehicles.filter((v) => v.status === "In Transit").length,
-      available: vehicles.filter((v) => v.status === "Available").length,
-      maintenance: vehicles.filter((v) => v.status === "Maintenance").length,
+      total: activeVehicles.length,
+      inTransit: activeVehicles.filter((v) => v.status === "In Transit").length,
+      available: activeVehicles.filter((v) => v.status === "Available").length,
+      maintenance: activeVehicles.filter((v) => v.status === "Maintenance").length,
       avgFuel: Math.round(
-        vehicles.reduce((s, v) => s + v.fuelLevelPct, 0) /
-          Math.max(1, vehicles.length)
+        activeVehicles.reduce((s, v) => s + v.fuelLevelPct, 0) /
+          Math.max(1, activeVehicles.length)
       ),
     }),
-    [vehicles]
+    [activeVehicles]
   );
 
   const openCreate = () => {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      currentLocationName: `${activeOrganization?.city ?? "Chennai"} Hub`,
+    });
     setFormError("");
     setDialogOpen(true);
   };
@@ -197,46 +223,39 @@ export default function VehiclesPage() {
       speedKmh: form.status === "In Transit" ? 52 : 0,
       routeProgress: editing?.routeProgress ?? 0,
       lastServiceDate: editing?.lastServiceDate ?? new Date().toISOString(),
-      nextServiceDate: editing?.nextServiceDate ?? new Date(Date.now() + 90 * 86400000).toISOString(),
+      nextServiceDate:
+        editing?.nextServiceDate ?? new Date(Date.now() + 90 * 86400000).toISOString(),
     };
 
-    const checked = validateWithSchema(vehicleSchema, candidate);
-    if (!checked.ok) {
-      setFormError(checked.error);
-      return;
-    }
-
-    const duplicatePlate = vehicles.some(
-      (v) =>
-        v.registrationNumber === checked.data.registrationNumber &&
-        v.id !== editing?.id
-    );
-    if (duplicatePlate) {
-      setFormError(`Duplicate registration number ${checked.data.registrationNumber}`);
-      return;
-    }
-
-    const payload = checked.data;
-
     if (editing) {
-      updateVehicle(editing.id, payload);
-      toast.success(`Updated vehicle ${payload.registrationNumber}`);
+      const res = updateVehicleResult(editing.id, candidate);
+      if (!res.ok) {
+        setFormError(res.error);
+        return;
+      }
+      toast.success(`Updated ${res.vehicle.registrationNumber} · saved to browser storage`);
     } else {
-      addVehicle({
-        ...payload,
+      const res = createVehicleResult({
+        ...candidate,
         etaIso: null,
         lastUpdatedIso: new Date().toISOString(),
       });
-      toast.success(`Added vehicle ${payload.registrationNumber}`);
+      if (!res.ok) {
+        setFormError(res.error);
+        return;
+      }
+      toast.success(`Added ${res.vehicle.registrationNumber} · saved to browser storage`);
     }
     setDialogOpen(false);
   };
 
   const handleExport = () => {
+    const slug = activeOrganization?.slug ?? "org";
     exportToCsv(
-      "fleetx-vehicles",
+      `fleetx-vehicles-${slug}`,
       filtered.map((v) => ({
         id: v.id,
+        organizationId: v.organizationId ?? activeOrganizationId,
         registrationNumber: v.registrationNumber,
         type: v.type,
         manufacturer: v.manufacturer,
@@ -251,9 +270,10 @@ export default function VehiclesPage() {
         mileageKm: v.mileageKm,
         lastServiceDate: formatDate(v.lastServiceDate),
         nextServiceDate: formatDate(v.nextServiceDate),
+        archivedAt: v.archivedAt ? formatDate(v.archivedAt) : "",
       }))
     );
-    toast.success(`Exported ${filtered.length} vehicles to CSV`);
+    toast.success(`Exported ${filtered.length} vehicles for ${activeOrganization?.name}`);
   };
 
   const handleImportCsv = async (file: File) => {
@@ -272,7 +292,9 @@ export default function VehiclesPage() {
       toast.error("CSV needs a header row and at least one vehicle row.");
       return;
     }
-    const existingPlates = new Set(vehicles.map((v) => v.registrationNumber));
+    const existingPlates = new Set(
+      allOrgVehicles.map((v) => v.registrationNumber.toUpperCase())
+    );
     const validItems: Array<Omit<Vehicle, "id">> = [];
     let skipped = 0;
 
@@ -294,7 +316,7 @@ export default function VehiclesPage() {
         assignedDriverId: null,
         currentRouteId: "RT-001",
         currentShipmentId: null,
-        currentLocationName: cols[7] || "Chennai Hub",
+        currentLocationName: cols[7] || `${activeOrganization?.city ?? "Chennai"} Hub`,
         coordinates: { lat: 13.0827, lng: 80.2707 },
         heading: 0,
         speedKmh: 0,
@@ -324,7 +346,9 @@ export default function VehiclesPage() {
     }
     const added = importVehiclesBatch(validItems);
     toast.success(
-      `Imported ${added} vehicles from CSV${skipped > 0 ? ` (${skipped} invalid/duplicate rows skipped)` : ""}`
+      `Imported ${added} vehicles into ${activeOrganization?.name}${
+        skipped > 0 ? ` (${skipped} invalid/duplicate rows skipped)` : ""
+      }`
     );
   };
 
@@ -352,8 +376,12 @@ export default function VehiclesPage() {
         header: "Make & Model",
         cell: ({ row }) => (
           <div className="flex flex-col">
-            <span className="text-[#17191C]">{row.original.manufacturer} {row.original.model}</span>
-            <span className="text-[11.5px] text-[#737982]">{row.original.type} · {row.original.year}</span>
+            <span className="text-[#17191C]">
+              {row.original.manufacturer} {row.original.model}
+            </span>
+            <span className="text-[11.5px] text-[#737982]">
+              {row.original.type} · {row.original.year}
+            </span>
           </div>
         ),
       },
@@ -435,7 +463,12 @@ export default function VehiclesPage() {
       {
         accessorKey: "status",
         header: "Status",
-        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5">
+            <StatusBadge status={row.original.status} />
+            {row.original.archivedAt && <Badge tone="muted">Archived</Badge>}
+          </div>
+        ),
       },
       {
         id: "actions",
@@ -456,33 +489,56 @@ export default function VehiclesPage() {
             <Button
               variant="ghost"
               size="icon-sm"
+              disabled={!canEdit}
               aria-label="Edit vehicle"
               onClick={() => openEdit(row.original)}
             >
               <Pencil className="size-3.5" strokeWidth={1.75} />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Delete vehicle"
-              onClick={() => setDeleteTarget(row.original)}
-            >
-              <Trash2 className="size-3.5 text-[#8F2424]" strokeWidth={1.75} />
-            </Button>
+            {row.original.archivedAt ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={!canArchive}
+                aria-label="Restore vehicle"
+                onClick={() => {
+                  restoreVehicle(row.original.id);
+                  toast.success(`Restored ${row.original.registrationNumber}`);
+                }}
+              >
+                <RotateCcw className="size-3.5 text-[#172B4D]" strokeWidth={1.75} />
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={!canArchive}
+                aria-label="Archive vehicle"
+                onClick={() => setArchiveTarget(row.original)}
+              >
+                <Archive className="size-3.5 text-[#8F2424]" strokeWidth={1.75} />
+              </Button>
+            )}
           </div>
         ),
       },
     ],
-    [driverMap, router]
+    [driverMap, router, canEdit, canArchive, restoreVehicle]
   );
 
   return (
     <div className="flex flex-col gap-5 max-w-[1440px]">
       <PageHeader
+        meta={
+          <div className="flex items-center gap-2 flex-wrap">
+            <Badge tone="navy">{activeOrganization?.name}</Badge>
+            <Badge tone="neutral">Browser Persistent Inventory</Badge>
+          </div>
+        }
         title="Vehicles"
-        description="Manage fleet inventory, technical specifications, driver assignments, fuel levels, and service schedules."
+        description={`Manage fleet inventory, technical specifications, driver assignments, and service schedules scoped to ${activeOrganization?.name}.`}
         actions={
-          <Button size="sm" onClick={openCreate}>
+          <Button size="sm" disabled={!canCreate} onClick={openCreate}>
             <Plus className="size-3.5" strokeWidth={1.75} />
             Add vehicle
           </Button>
@@ -497,101 +553,168 @@ export default function VehiclesPage() {
         <MetricTile label="Avg Fuel Level" value={`${counts.avgFuel}%`} />
       </div>
 
-      <DataTable
-        data={filtered}
-        columns={columns}
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search plate, model, driver..."
-        onExport={handleExport}
-        onImportCsv={handleImportCsv}
-        enableRowSelection
-        getRowId={(v) => v.id}
-        bulkActions={(selected, clear) => (
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                bulkUpdateVehicleStatus(
-                  selected.map((v) => v.id),
-                  "Available"
-                );
-                clear();
-                toast.success(`Marked ${selected.length} vehicles Available`);
-              }}
-            >
-              Set Available
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                bulkUpdateVehicleStatus(
-                  selected.map((v) => v.id),
-                  "Maintenance"
-                );
-                clear();
-                toast.info(`Moved ${selected.length} vehicles to Maintenance`);
-              }}
-            >
-              Send to Maintenance
-            </Button>
-          </>
-        )}
-        savedFilterModule="vehicles"
-        currentFilterState={{ status: statusFilter, type: typeFilter, fuel: fuelFilter }}
-        onApplySavedFilter={(s, f) => {
-          setSearch(s);
-          if (f.status) setStatusFilter(f.status);
-          if (f.type) setTypeFilter(f.type);
-          if (f.fuel) setFuelFilter(f.fuel);
-        }}
-        onRowClick={(v) => router.push(`/vehicles/${v.id}`)}
-        filters={
-          <>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger aria-label="Filter by vehicle status" className="h-8 w-[135px] text-[12.5px]">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  {STATUSES.map((st) => (
-                    <SelectItem key={st} value={st}>{st}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger aria-label="Filter by vehicle type" className="h-8 w-[145px] text-[12.5px]">
-                <SelectValue placeholder="Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">All types</SelectItem>
-                  {VEHICLE_TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>{t}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <Select value={fuelFilter} onValueChange={setFuelFilter}>
-              <SelectTrigger aria-label="Filter by fuel type" className="h-8 w-[125px] text-[12.5px]">
-                <SelectValue placeholder="Fuel" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">All fuel</SelectItem>
-                  {FUEL_TYPES.map((f) => (
-                    <SelectItem key={f} value={f}>{f}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </>
-        }
-      />
+      {allOrgVehicles.length === 0 ? (
+        <div className="flex flex-col gap-3">
+          <EmptyState
+            icon={Truck}
+            title={`No vehicles in ${activeOrganization?.name}`}
+            description="This organization workspace starts empty. Add your first vehicle or initialize sample demo vehicles."
+            actionLabel={canCreate ? "Add vehicle" : undefined}
+            onAction={canCreate ? openCreate : undefined}
+          />
+          {canCreate && (
+            <div className="flex justify-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const res = initializeSampleDataForOrg(activeOrganizationId);
+                  if (res.ok) {
+                    toast.success(
+                      `Loaded ${res.vehiclesAdded} sample vehicles and ${res.shipmentsAdded} shipments`
+                    );
+                  } else {
+                    toast.error(res.error);
+                  }
+                }}
+              >
+                Load sample fleet dataset
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <DataTable
+          data={filtered}
+          columns={columns}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search plate, model, driver..."
+          onExport={handleExport}
+          onImportCsv={canCreate ? handleImportCsv : undefined}
+          enableRowSelection={canEdit || canArchive}
+          getRowId={(v) => v.id}
+          bulkActions={(selected, clear) => (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canEdit}
+                onClick={() => {
+                  bulkUpdateVehicleStatus(
+                    selected.map((v) => v.id),
+                    "Available"
+                  );
+                  clear();
+                  toast.success(`Marked ${selected.length} vehicles Available`);
+                }}
+              >
+                Set Available
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canEdit}
+                onClick={() => {
+                  bulkUpdateVehicleStatus(
+                    selected.map((v) => v.id),
+                    "Maintenance"
+                  );
+                  clear();
+                  toast.info(`Moved ${selected.length} vehicles to Maintenance`);
+                }}
+              >
+                Send to Maintenance
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canArchive}
+                onClick={() => {
+                  bulkArchiveVehicles(selected.map((v) => v.id));
+                  clear();
+                  toast.success(`Archived ${selected.length} vehicles`);
+                }}
+              >
+                Archive Selected
+              </Button>
+            </>
+          )}
+          savedFilterModule="vehicles"
+          currentFilterState={{ status: statusFilter, type: typeFilter, fuel: fuelFilter }}
+          onApplySavedFilter={(s, f) => {
+            setSearch(s);
+            if (f.status) setStatusFilter(f.status);
+            if (f.type) setTypeFilter(f.type);
+            if (f.fuel) setFuelFilter(f.fuel);
+          }}
+          onRowClick={(v) => router.push(`/vehicles/${v.id}`)}
+          filters={
+            <>
+              <Select
+                value={archiveView}
+                onValueChange={(v) => setArchiveView(v as "active" | "archived" | "all")}
+              >
+                <SelectTrigger aria-label="Filter active or archived vehicles" className="h-8 w-[125px] text-[12.5px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="archived">Archived</SelectItem>
+                    <SelectItem value="all">All records</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger aria-label="Filter by vehicle status" className="h-8 w-[135px] text-[12.5px]">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    {STATUSES.map((st) => (
+                      <SelectItem key={st} value={st}>
+                        {st}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Select value={typeFilter} onValueChange={setTypeFilter}>
+                <SelectTrigger aria-label="Filter by vehicle type" className="h-8 w-[145px] text-[12.5px]">
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">All types</SelectItem>
+                    {VEHICLE_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {t}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Select value={fuelFilter} onValueChange={setFuelFilter}>
+                <SelectTrigger aria-label="Filter by fuel type" className="h-8 w-[125px] text-[12.5px]">
+                  <SelectValue placeholder="Fuel" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">All fuel</SelectItem>
+                    {FUEL_TYPES.map((f) => (
+                      <SelectItem key={f} value={f}>
+                        {f}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </>
+          }
+        />
+      )}
 
       {/* Add / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -600,13 +723,16 @@ export default function VehiclesPage() {
             <DialogTitle>{editing ? "Edit vehicle" : "Add vehicle"}</DialogTitle>
             <DialogDescription>
               {editing
-                ? `Update operational details for ${editing.id}.`
-                : "Register a new vehicle into the FleetX demo inventory."}
+                ? `Update operational details for ${editing.id} (${activeOrganization?.name}).`
+                : `Register a new vehicle inside ${activeOrganization?.name}.`}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {formError && (
-              <p className="sm:col-span-2 rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]">
+              <p
+                role="alert"
+                className="sm:col-span-2 rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
+              >
                 {formError}
               </p>
             )}
@@ -621,11 +747,18 @@ export default function VehiclesPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Vehicle type</Label>
-              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as VehicleType })}>
+              <Select
+                value={form.type}
+                onValueChange={(v) => setForm({ ...form, type: v as VehicleType })}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {VEHICLE_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                    {VEHICLE_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {t}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -657,11 +790,18 @@ export default function VehiclesPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Fuel type</Label>
-              <Select value={form.fuelType} onValueChange={(v) => setForm({ ...form, fuelType: v as FuelType })}>
+              <Select
+                value={form.fuelType}
+                onValueChange={(v) => setForm({ ...form, fuelType: v as FuelType })}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {FUEL_TYPES.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+                    {FUEL_TYPES.map((f) => (
+                      <SelectItem key={f} value={f}>
+                        {f}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -677,11 +817,18 @@ export default function VehiclesPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as VehicleStatus })}>
+              <Select
+                value={form.status}
+                onValueChange={(v) => setForm({ ...form, status: v as VehicleStatus })}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                    {STATUSES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {s}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -737,25 +884,23 @@ export default function VehiclesPage() {
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit">
-                {editing ? "Save changes" : "Add vehicle"}
-              </Button>
+              <Button type="submit">{editing ? "Save changes" : "Add vehicle"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
       <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(o) => !o && setDeleteTarget(null)}
-        title={`Delete ${deleteTarget?.registrationNumber ?? "vehicle"}?`}
-        description="This removes the vehicle from the local demo dataset and unassigns its driver."
-        confirmLabel="Delete vehicle"
+        open={Boolean(archiveTarget)}
+        onOpenChange={(o) => !o && setArchiveTarget(null)}
+        title={`Archive ${archiveTarget?.registrationNumber ?? "vehicle"}?`}
+        description="Archived vehicles are hidden from active dispatches and Live Fleet, preserved in browser storage, and can be restored from the Archived filter."
+        confirmLabel="Archive vehicle"
         destructive
         onConfirm={() => {
-          if (deleteTarget) {
-            deleteVehicle(deleteTarget.id);
-            toast.success(`Deleted ${deleteTarget.registrationNumber}`);
+          if (archiveTarget) {
+            archiveVehicle(archiveTarget.id);
+            toast.success(`Archived ${archiveTarget.registrationNumber}`);
           }
         }}
       />

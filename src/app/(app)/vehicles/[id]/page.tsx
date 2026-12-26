@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, MapPin, User } from "lucide-react";
+import { ArrowLeft, Archive, MapPin, RotateCcw, User } from "lucide-react";
+import { toast } from "sonner";
 import { useFleetStore } from "@/stores/fleet-store";
 import {
   formatDate,
@@ -27,19 +28,27 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function VehicleDetailPage() {
   const params = useParams<{ id: string }>();
-  const vehicles = useFleetStore((s) => s.vehicles);
+  const activeOrganizationId = useFleetStore((s) => s.activeOrganizationId);
+  const selectedOrg = useFleetStore((s) => s.selectedOrg);
+  const vehiclesByOrg = useFleetStore((s) => s.vehiclesByOrg);
+  const shipments = useFleetStore((s) => s.shipments);
   const drivers = useFleetStore((s) => s.drivers);
   const routes = useFleetStore((s) => s.routes);
-  const shipments = useFleetStore((s) => s.shipments);
   const fuel = useFleetStore((s) => s.fuel);
   const maintenance = useFleetStore((s) => s.maintenance);
+  const archiveVehicle = useFleetStore((s) => s.archiveVehicle);
+  const restoreVehicle = useFleetStore((s) => s.restoreVehicle);
 
-  const vehicle = vehicles.find((v) => v.id === params.id);
+  const orgVehicles = vehiclesByOrg[activeOrganizationId] ?? [];
+  const vehicle = orgVehicles.find((v) => v.id === params.id);
 
   if (!vehicle) {
     return (
       <div className="flex flex-col items-start gap-4">
-        <PageHeader title="Vehicle not found" description="This vehicle ID does not exist in the current demo dataset." />
+        <PageHeader
+          title="Vehicle not found"
+          description={`This vehicle ID does not exist in ${selectedOrg}.`}
+        />
         <Button variant="outline" asChild>
           <Link href="/vehicles">
             <ArrowLeft className="size-3.5" strokeWidth={1.75} />
@@ -80,12 +89,39 @@ export default function VehicleDetailPage() {
         title={vehicle.registrationNumber}
         description={`${vehicle.manufacturer} ${vehicle.model} · ${vehicle.type} · ${vehicle.year} model`}
         actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/live-fleet">
-              <MapPin className="size-3.5" strokeWidth={1.75} />
-              View on Live Fleet
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (vehicle.archivedAt) {
+                  restoreVehicle(vehicle.id);
+                  toast.success(`Restored ${vehicle.registrationNumber}`);
+                } else {
+                  archiveVehicle(vehicle.id);
+                  toast.success(`Archived ${vehicle.registrationNumber}`);
+                }
+              }}
+            >
+              {vehicle.archivedAt ? (
+                <>
+                  <RotateCcw className="size-3.5" strokeWidth={1.75} />
+                  Restore vehicle
+                </>
+              ) : (
+                <>
+                  <Archive className="size-3.5" strokeWidth={1.75} />
+                  Archive vehicle
+                </>
+              )}
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/live-fleet">
+                <MapPin className="size-3.5" strokeWidth={1.75} />
+                View on Live Fleet
+              </Link>
+            </Button>
+          </div>
         }
       />
 

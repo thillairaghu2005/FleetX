@@ -55,6 +55,7 @@ export default function LiveFleetPage() {
   const vehicles = useFleetStore((s) => s.vehicles);
   const routes = useFleetStore((s) => s.routes);
   const drivers = useFleetStore((s) => s.drivers);
+  const selectedOrg = useFleetStore((s) => s.selectedOrg);
   const geofenceZones = useFleetStore((s) => s.geofenceZones);
   const historicalTrips = useFleetStore((s) => s.historicalTrips);
   const simulationRunning = useFleetStore((s) => s.simulationRunning);
@@ -205,6 +206,7 @@ export default function LiveFleetPage() {
             <h1 className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-[#17191C]">
               Live Fleet Tracking
             </h1>
+            <Badge tone="neutral">{selectedOrg}</Badge>
             <Badge tone="navy">Simulated Demo Tracking</Badge>
             {simulatedTrafficActive && (
               <Badge tone="warning">Simulated Traffic Disruption Active</Badge>
