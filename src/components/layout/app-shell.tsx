@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   BarChart3,
   Bell,
+  BellRing,
   Building2,
   ChevronDown,
   ChevronLeft,
@@ -48,6 +49,12 @@ import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlobalCopilotDrawer } from "@/components/copilot/copilot-drawer";
 import { OrganizationFormDialog } from "@/components/organizations/organization-form-dialog";
+import {
+  AnimatedDropdownPanel,
+  AnimatedIcon,
+  ClearableInput,
+  GooeyActionMenu,
+} from "@/components/motion";
 import { ENTERPRISE_ROLES } from "@/lib/auth/permissions";
 import {
   Dialog,
@@ -521,11 +528,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className="absolute -right-3 top-16 z-20 flex size-6 items-center justify-center rounded-full border border-[#E9EBEF] bg-white text-[#737982] hover:text-[#17191C] transition-colors cursor-pointer"
         >
-          {collapsed ? (
-            <ChevronRight className="size-3.5" strokeWidth={1.75} />
-          ) : (
-            <ChevronLeft className="size-3.5" strokeWidth={1.75} />
-          )}
+          <AnimatedIcon iconKey={collapsed ? "right" : "left"}>
+            {collapsed ? (
+              <ChevronRight className="size-3.5" strokeWidth={1.75} />
+            ) : (
+              <ChevronLeft className="size-3.5" strokeWidth={1.75} />
+            )}
+          </AnimatedIcon>
         </button>
       </aside>
 
@@ -550,7 +559,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setMobileOpen(true)}
               className="inline-flex lg:hidden items-center justify-center rounded-md p-1.5 text-[#58606B] hover:bg-[#F2F4F7] cursor-pointer"
             >
-              <Menu className="size-5" strokeWidth={1.75} />
+              <AnimatedIcon iconKey={mobileOpen ? "close" : "menu"}>
+                {mobileOpen ? (
+                  <X className="size-5" strokeWidth={1.75} />
+                ) : (
+                  <Menu className="size-5" strokeWidth={1.75} />
+                )}
+              </AnimatedIcon>
             </button>
 
             <nav
@@ -629,10 +644,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Building2 className="size-3.5 text-[#737982] shrink-0" strokeWidth={1.75} />
                 <span className="max-w-[165px] truncate">{selectedOrg}</span>
-                <ChevronDown className="size-3.5 text-[#737982]" strokeWidth={1.75} />
+                <ChevronDown
+                  className={cn(
+                    "size-3.5 text-[#737982] transition-transform duration-200",
+                    orgOpen && "rotate-180"
+                  )}
+                  strokeWidth={1.75}
+                />
               </button>
-              {orgOpen && (
-                <div className="absolute right-0 mt-1.5 w-72 rounded-md border border-[#E9EBEF] bg-white p-1.5 shadow-md z-40">
+              <AnimatedDropdownPanel open={orgOpen} className="w-72 p-1.5">
                   <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-[#E9EBEF] mb-1">
                     <span className="font-heading text-[11px] font-medium text-[#737982]">
                       Simulated Organizations
@@ -703,8 +723,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   >
                     Manage organizations
                   </Link>
-                </div>
-              )}
+              </AnimatedDropdownPanel>
             </div>
 
             {/* Notifications */}
@@ -715,7 +734,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setNotifOpen((v) => !v)}
                 className="relative flex size-8 items-center justify-center rounded-md border border-[#E9EBEF] bg-white text-[#58606B] hover:bg-[#F8F9FB] hover:text-[#17191C] transition-colors cursor-pointer"
               >
-                <Bell className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                <AnimatedIcon iconKey={unreadCount > 0 ? "active" : "idle"}>
+                  {unreadCount > 0 ? (
+                    <BellRing className="size-4 text-[#172B4D]" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Bell className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </AnimatedIcon>
                 {unreadCount > 0 && (
                   <span
                     aria-hidden="true"
@@ -726,8 +751,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </button>
 
-              {notifOpen && (
-                <div className="absolute right-0 mt-1.5 w-[340px] max-w-[calc(100vw-2rem)] rounded-lg border border-[#E9EBEF] bg-white shadow-lg z-40">
+              <AnimatedDropdownPanel open={notifOpen} className="w-[340px] max-w-[calc(100vw-2rem)] rounded-lg overflow-hidden">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-[#E9EBEF]">
                     <p className="font-heading text-[13px] font-semibold text-[#17191C]">
                       Notifications ({unreadCount} unread)
@@ -785,8 +809,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       Open Notification & Alert Center
                     </Link>
                   </div>
-                </div>
-              )}
+              </AnimatedDropdownPanel>
             </div>
 
             {/* Profile & Role Switcher */}
@@ -807,8 +830,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {userRole}
                 </span>
               </button>
-              {profileOpen && (
-                <div className="absolute right-0 mt-1.5 w-64 rounded-md border border-[#E9EBEF] bg-white p-1.5 shadow-md z-40">
+              <AnimatedDropdownPanel open={profileOpen} className="w-64 p-1.5">
                   <div className="px-2.5 py-2 border-b border-[#E9EBEF] mb-1">
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-heading text-[12.5px] font-medium text-[#17191C]">
@@ -875,8 +897,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <RotateCcw className="size-3.5" strokeWidth={1.75} />
                     Reset Demo Data
                   </button>
-                </div>
-              )}
+              </AnimatedDropdownPanel>
             </div>
           </div>
         </header>
@@ -893,10 +914,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <DialogTitle className="sr-only">FleetX Command Palette</DialogTitle>
             <div className="flex items-center gap-2.5 pr-6">
               <Search className="size-4 text-[#737982] shrink-0" strokeWidth={1.75} />
-              <Input
+              <ClearableInput
                 autoFocus
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onValueChange={setSearchQuery}
                 placeholder="Search vehicles, drivers, shipments, routes, warehouses, incidents, or jump to module..."
                 className="border-0 px-0 focus-visible:ring-0 h-8 text-[14px]"
               />
@@ -1094,6 +1115,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
       />
+
+      <GooeyActionMenu />
 
       <OrganizationFormDialog
         open={createOrgOpen}

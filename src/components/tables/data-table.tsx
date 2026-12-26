@@ -27,6 +27,11 @@ import { cn } from "@/lib/utils";
 import { useFleetStore } from "@/stores/fleet-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AnimatedCheckbox,
+  AnimatedDropdownPanel,
+  ClearableInput,
+} from "@/components/motion";
 
 interface DataTableProps<TData> {
   data: TData[];
@@ -107,22 +112,19 @@ export function DataTable<TData>({
     const selectCol: ColumnDef<TData, unknown> = {
       id: "__select",
       header: ({ table }) => (
-        <input
-          type="checkbox"
-          aria-label="Select all rows on page"
+        <AnimatedCheckbox
+          ariaLabel="Select all rows on page"
           checked={table.getIsAllPageRowsSelected()}
+          indeterminate={table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()}
           onChange={table.getToggleAllPageRowsSelectedHandler()}
-          className="size-3.5 accent-[#172B4D] cursor-pointer"
         />
       ),
       cell: ({ row }) => (
         <div onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            aria-label="Select row"
+          <AnimatedCheckbox
+            ariaLabel="Select row"
             checked={row.getIsSelected()}
             onChange={row.getToggleSelectedHandler()}
-            className="size-3.5 accent-[#172B4D] cursor-pointer"
           />
         </div>
       ),
@@ -168,10 +170,10 @@ export function DataTable<TData>({
                   className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[#9AA0A8]"
                   strokeWidth={1.75}
                 />
-                <Input
+                <ClearableInput
                   value={searchValue ?? ""}
-                  onChange={(e) => {
-                    onSearchChange(e.target.value);
+                  onValueChange={(nextVal) => {
+                    onSearchChange(nextVal);
                     table.setPageIndex(0);
                   }}
                   placeholder={searchPlaceholder}
@@ -198,8 +200,7 @@ export function DataTable<TData>({
                   <Bookmark className="size-3.5" strokeWidth={1.75} />
                   Saved views
                 </Button>
-                {savedOpen && (
-                  <div className="absolute right-0 mt-1 w-64 rounded-md border border-[#E9EBEF] bg-white p-2.5 shadow-lg z-30">
+                <AnimatedDropdownPanel open={savedOpen} className="w-64 p-2.5 z-30">
                     <p className="font-heading text-[11.5px] font-medium text-[#737982] mb-2">
                       Saved Filter Views
                     </p>
@@ -258,8 +259,7 @@ export function DataTable<TData>({
                         Save
                       </Button>
                     </div>
-                  </div>
-                )}
+                </AnimatedDropdownPanel>
               </div>
             )}
 
@@ -277,8 +277,7 @@ export function DataTable<TData>({
                 <Columns3 className="size-3.5" strokeWidth={1.75} />
                 Columns
               </Button>
-              {colsOpen && (
-                <div className="absolute right-0 mt-1 w-48 rounded-md border border-[#E9EBEF] bg-white p-2 shadow-lg z-30">
+              <AnimatedDropdownPanel open={colsOpen} className="w-48 p-2 z-30">
                   <p className="font-heading text-[11.5px] font-medium text-[#737982] mb-1.5">
                     Toggle columns
                   </p>
@@ -290,11 +289,9 @@ export function DataTable<TData>({
                         key={col.id}
                         className="flex items-center gap-2 rounded px-1.5 py-1 text-[12px] text-[#17191C] hover:bg-[#F4F5F7] cursor-pointer"
                       >
-                        <input
-                          type="checkbox"
+                        <AnimatedCheckbox
                           checked={col.getIsVisible()}
                           onChange={col.getToggleVisibilityHandler()}
-                          className="size-3.5 accent-[#172B4D]"
                         />
                         <span className="truncate capitalize">
                           {typeof col.columnDef.header === "string"
@@ -303,8 +300,7 @@ export function DataTable<TData>({
                         </span>
                       </label>
                     ))}
-                </div>
-              )}
+              </AnimatedDropdownPanel>
             </div>
 
             {/* Density Toggle */}

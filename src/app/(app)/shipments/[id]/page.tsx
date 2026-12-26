@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { MetricTile } from "@/components/layout/metric-tile";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FavoriteButton, TextStateSwap, triggerConfettiBurst } from "@/components/motion";
 import {
   Card,
   CardContent,
@@ -115,6 +116,10 @@ export default function ShipmentDetailPage() {
         description={`Consignee: ${shipment.customerName} (${shipment.customerContact})`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <FavoriteButton
+              itemKey={`shipment:${shipment.id}`}
+              label={`Bookmark ${shipment.id}`}
+            />
             {pod ? (
               <Button
                 variant="outline"
@@ -142,12 +147,13 @@ export default function ShipmentDetailPage() {
                   const res = transitionShipmentResult(shipment.id, nextStatus);
                   if (res.ok) {
                     toast.success(`Shipment moved to ${nextStatus}`);
+                    if (nextStatus === "Delivered") triggerConfettiBurst();
                   } else {
                     toast.error(res.error);
                   }
                 }}
               >
-                Advance to {nextStatus}
+                <TextStateSwap value={`Advance to ${nextStatus}`} />
               </Button>
             )}
             <Button

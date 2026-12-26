@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Inter_Tight } from "next/font/google";
-import { Toaster } from "sonner";
+import { MotionProviders } from "@/components/motion/motion-providers";
 import "./globals.css";
 
 const geist = Geist({
@@ -46,20 +46,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-[#F8F9FB] text-[#17191C] antialiased">
-        {children}
-        <Toaster
-          position="bottom-right"
-          toastOptions={{
-            style: {
-              background: "#FFFFFF",
-              border: "1px solid #E9EBEF",
-              color: "#17191C",
-              fontFamily: "var(--font-inter-tight), sans-serif",
-              fontSize: "13px",
-              boxShadow: "0 4px 14px rgba(23, 25, 28, 0.08)",
-            },
-          }}
-        />
+        <MotionProviders>{children}</MotionProviders>
       </body>
     </html>
   );

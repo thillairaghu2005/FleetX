@@ -31,6 +31,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import {
+  AvatarGroup,
+  ClearableInput,
+  TextStateSwap,
+  TiltCard,
+  triggerConfettiBurst,
+} from "@/components/motion";
+import {
   Select,
   SelectContent,
   SelectGroup,
@@ -171,9 +178,9 @@ export default function OrganizationsPage() {
               className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-[#737982]"
               strokeWidth={1.75}
             />
-            <Input
+            <ClearableInput
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onValueChange={setSearch}
               placeholder="Search organizations, slug, city, industry..."
               className="h-8 pl-8 text-[12.5px] bg-white"
             />
@@ -211,11 +218,11 @@ export default function OrganizationsPage() {
           const memCount = (membersByOrg[org.id] ?? []).length;
 
           return (
+            <TiltCard key={org.id} maxTilt={3}>
             <Card
-              key={org.id}
               onClick={() => setInspectedOrgId(org.id)}
               className={cn(
-                "cursor-pointer transition-colors",
+                "h-full cursor-pointer transition-colors",
                 isInspected ? "border-[#172B4D]" : "hover:border-[#CBD2DC]"
               )}
             >
@@ -260,8 +267,21 @@ export default function OrganizationsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11.5px] text-[#737982]">
-                  <span className="truncate font-mono">{org.slug}</span>
+                <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#737982]">
+                  <AvatarGroup
+                    maxVisible={4}
+                    members={(membersByOrg[org.id] ?? []).map((m) => ({
+                      id: m.id,
+                      name: m.name,
+                      role: m.role,
+                      initials: m.name
+                        .split(/\s+/)
+                        .map((part) => part[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase(),
+                    }))}
+                  />
                   <span className="tabular-nums shrink-0">Created {formatDate(org.createdAt)}</span>
                 </div>
 
@@ -285,7 +305,7 @@ export default function OrganizationsPage() {
                       }}
                     >
                       <ArrowRightLeft className="size-3.5" strokeWidth={1.75} />
-                      {isCurrent ? "Active Workspace" : "Switch"}
+                      <TextStateSwap value={isCurrent ? "Active Workspace" : "Switch"} />
                     </Button>
                   ) : (
                     <Button
@@ -330,6 +350,7 @@ export default function OrganizationsPage() {
                 </div>
               </CardContent>
             </Card>
+            </TiltCard>
           );
         })}
       </div>
@@ -433,6 +454,7 @@ export default function OrganizationsPage() {
         }
         onSuccess={(org) => {
           setInspectedOrgId(org.id);
+          if (!editingOrg) triggerConfettiBurst();
           toast.success(
             editingOrg
               ? `Saved changes to ${org.name}`

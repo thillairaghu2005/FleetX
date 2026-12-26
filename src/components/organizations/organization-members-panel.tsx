@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ClearableInput, ErrorShake } from "@/components/motion";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -154,9 +155,9 @@ export function OrganizationMembersPanel({
               className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-[#737982]"
               strokeWidth={1.75}
             />
-            <Input
+            <ClearableInput
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onValueChange={setSearch}
               placeholder="Search members by name, email, role..."
               className="h-8 pl-8 text-[12.5px]"
             />
@@ -299,9 +300,14 @@ export function OrganizationMembersPanel({
           </DialogHeader>
           <form onSubmit={handleSave} className="flex flex-col gap-3.5">
             {error && (
-              <p className="rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]">
-                {error}
-              </p>
+              <ErrorShake triggerKey={error}>
+                <p
+                  role="alert"
+                  className="rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
+                >
+                  {error}
+                </p>
+              </ErrorShake>
             )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="mem-name">Full name</Label>

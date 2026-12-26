@@ -39,6 +39,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  ErrorShake,
+  FavoriteButton,
+  triggerConfettiBurst,
+} from "@/components/motion";
 
 const VEHICLE_TYPES: VehicleType[] = [
   "Truck",
@@ -245,6 +250,7 @@ export default function VehiclesPage() {
         return;
       }
       toast.success(`Added ${res.vehicle.registrationNumber} · saved to browser storage`);
+      triggerConfettiBurst();
     }
     setDialogOpen(false);
   };
@@ -478,6 +484,17 @@ export default function VehiclesPage() {
             className="flex items-center justify-end gap-1"
             onClick={(e) => e.stopPropagation()}
           >
+            <FavoriteButton
+              itemKey={`vehicle:${row.original.id}`}
+              label={`Bookmark ${row.original.registrationNumber}`}
+              onToggle={(bookmarked) =>
+                toast.info(
+                  bookmarked
+                    ? `Pinned ${row.original.registrationNumber}`
+                    : `Unpinned ${row.original.registrationNumber}`
+                )
+              }
+            />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -729,12 +746,14 @@ export default function VehiclesPage() {
           </DialogHeader>
           <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {formError && (
-              <p
-                role="alert"
-                className="sm:col-span-2 rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
-              >
-                {formError}
-              </p>
+              <ErrorShake triggerKey={formError} className="sm:col-span-2">
+                <p
+                  role="alert"
+                  className="rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
+                >
+                  {formError}
+                </p>
+              </ErrorShake>
             )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="v-reg">Registration number</Label>

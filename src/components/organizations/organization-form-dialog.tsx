@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { ErrorShake } from "@/components/motion";
 
 interface OrganizationFormDialogProps {
   open: boolean;
@@ -98,12 +99,14 @@ function OrganizationFormBody({
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {error && (
-            <p
-              role="alert"
-              className="sm:col-span-2 rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
-            >
-              {error}
-            </p>
+            <ErrorShake triggerKey={error} className="sm:col-span-2">
+              <p
+                role="alert"
+                className="rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
+              >
+                {error}
+              </p>
+            </ErrorShake>
           )}
 
           <div className="flex flex-col gap-1.5">

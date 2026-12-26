@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { TextReveal } from "@/components/motion/text-reveal";
 
 export function PageHeader({
   title,
@@ -25,9 +26,11 @@ export function PageHeader({
         {meta && (
           <div className="mb-1 text-[12px] text-[#737982]">{meta}</div>
         )}
-        <h1 className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-[#17191C] leading-tight">
-          {title}
-        </h1>
+        <TextReveal
+          text={title}
+          as="h1"
+          className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-[#17191C] leading-tight"
+        />
         {description && (
           <p className="mt-1 text-[13px] text-[#737982] max-w-2xl">
             {description}

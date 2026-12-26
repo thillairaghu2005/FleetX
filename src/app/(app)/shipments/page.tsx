@@ -41,6 +41,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  ErrorShake,
+  FavoriteButton,
+  triggerConfettiBurst,
+} from "@/components/motion";
 
 const SHIPMENT_STATUSES: ShipmentStatus[] = [
   "Pending",
@@ -267,6 +272,7 @@ export default function ShipmentsPage() {
         return;
       }
       toast.success(`Created shipment ${res.shipment.id} · saved to browser storage`);
+      triggerConfettiBurst();
     }
 
     setDialogOpen(false);
@@ -449,6 +455,17 @@ export default function ShipmentsPage() {
         header: "",
         cell: ({ row }) => (
           <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+            <FavoriteButton
+              itemKey={`shipment:${row.original.id}`}
+              label={`Bookmark ${row.original.id}`}
+              onToggle={(bookmarked) =>
+                toast.info(
+                  bookmarked
+                    ? `Pinned shipment ${row.original.id}`
+                    : `Unpinned shipment ${row.original.id}`
+                )
+              }
+            />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -723,12 +740,14 @@ export default function ShipmentsPage() {
           </DialogHeader>
           <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {formError && (
-              <p
-                role="alert"
-                className="sm:col-span-2 rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
-              >
-                {formError}
-              </p>
+              <ErrorShake triggerKey={formError} className="sm:col-span-2">
+                <p
+                  role="alert"
+                  className="rounded-md bg-[#FBF2F2] border border-[#EDD5D5] px-3 py-2 text-[12.5px] text-[#8F2424]"
+                >
+                  {formError}
+                </p>
+              </ErrorShake>
             )}
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label htmlFor="s-cust">Customer name</Label>

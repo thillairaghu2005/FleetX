@@ -30,6 +30,11 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CHART_COLORS, TOOLTIP_STYLE } from "@/components/charts/chart-theme";
+import {
+  ShimmerText,
+  SkeletonMetricGrid,
+  SkeletonReveal,
+} from "@/components/motion";
 
 export default function AnalyticsPage() {
   const vehicles = useFleetStore((s) => s.vehicles);
@@ -149,6 +154,7 @@ export default function AnalyticsPage() {
   return (
     <div className="flex flex-col gap-5 max-w-[1440px]">
       <PageHeader
+        meta={<ShimmerText className="text-[12px]">Live Telemetry Derived Insights</ShimmerText>}
         title="Analytics"
         description="Deep operational performance metrics across fleet utilization, delivery reliability, driver cohorts, fuel spend, and route efficiency."
         actions={
@@ -159,6 +165,7 @@ export default function AnalyticsPage() {
         }
       />
 
+      <SkeletonReveal loadingDurationMs={220} skeleton={<SkeletonMetricGrid count={5} />}>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="Fleet Utilization" value={formatPct(kpis.fleetUtilizationPct)} />
         <MetricTile label="On-Time Delivery" value={formatPct(kpis.onTimeDeliveryRatePct)} />
@@ -166,6 +173,7 @@ export default function AnalyticsPage() {
         <MetricTile label="Total Fuel Spend" value={formatINR(kpis.totalFuelSpendInr)} />
         <MetricTile label="Maintenance Spend" value={formatINR(kpis.totalMaintenanceSpendInr)} />
       </div>
+      </SkeletonReveal>
 
       <Tabs defaultValue="fleet">
         <TabsList className="flex-wrap h-auto">

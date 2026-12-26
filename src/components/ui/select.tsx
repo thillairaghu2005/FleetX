@@ -16,14 +16,17 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[#E9EBEF] bg-white px-3 text-[13px] text-[#17191C] placeholder:text-[#9AA0A8] focus:outline-none focus:border-[#172B4D] focus:ring-2 focus:ring-[#172B4D]/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer whitespace-nowrap",
+      "group flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[#E9EBEF] bg-white px-3 text-[13px] text-[#17191C] placeholder:text-[#9AA0A8] transition-colors focus:outline-none focus:border-[#172B4D] focus:ring-2 focus:ring-[#172B4D]/10 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer whitespace-nowrap",
       className
     )}
     {...props}
   >
     <span className="truncate">{children}</span>
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="size-3.5 text-[#737982] shrink-0" strokeWidth={1.75} />
+      <ChevronDown
+        className="size-3.5 text-[#737982] shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180"
+        strokeWidth={1.75}
+      />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));
@@ -37,7 +40,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-md border border-[#E9EBEF] bg-white shadow-md",
+        "fx-dropdown-motion relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-md border border-[#E9EBEF] bg-white shadow-[0_10px_28px_-10px_rgba(23,25,28,0.18)]",
         position === "popper" && "translate-y-1",
         className
       )}

@@ -36,6 +36,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { AvatarGroup, triggerConfettiBurst } from "@/components/motion";
 
 const DRIVER_STATUSES: DriverStatus[] = [
   "On Duty",
@@ -198,6 +199,7 @@ export default function DriversPage() {
         joinedDate: new Date().toISOString(),
       });
       if (vehicleId) assignVehicleToDriver(created.id, vehicleId);
+      triggerConfettiBurst();
       toast.success(`Added driver ${created.name}`);
     }
     setDialogOpen(false);
@@ -353,6 +355,20 @@ export default function DriversPage() {
   return (
     <div className="flex flex-col gap-5 max-w-[1440px]">
       <PageHeader
+        meta={
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span>Active roster preview</span>
+            <AvatarGroup
+              maxVisible={5}
+              members={drivers.slice(0, 12).map((d) => ({
+                id: d.id,
+                name: d.name,
+                role: `${d.driverType} · ${d.status}`,
+                initials: d.initials,
+              }))}
+            />
+          </div>
+        }
         title="Drivers"
         description="Manage driver rosters, licensing compliance, vehicle assignments, and delivery performance metrics."
         actions={

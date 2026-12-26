@@ -25,6 +25,15 @@ import {
 } from "@/components/ui/select";
 
 import { computeFinancialIntelligence } from "@/data/intelligence";
+import {
+  AnimatedIcon,
+  FavoriteButton,
+  ShimmerText,
+  SkeletonReveal,
+  SkeletonTableRows,
+  SuccessCheck,
+  TextStateSwap,
+} from "@/components/motion";
 
 type ReportId =
   | "fleet-performance"
@@ -66,6 +75,7 @@ export default function ReportsPage() {
 
   const [selectedId, setSelectedId] = React.useState<ReportId>("fleet-performance");
   const [dateWindow, setDateWindow] = React.useState("30");
+  const [lastExportedId, setLastExportedId] = React.useState<ReportId | null>(null);
 
   const reportRows = React.useMemo<Record<string, unknown>[]>(() => {
     switch (selectedId) {
@@ -164,6 +174,8 @@ export default function ReportsPage() {
     setSelectedId(id);
     const orgSlug = selectedOrg.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     exportToCsv(`fleetx-${orgSlug}-${id}-${dateWindow}d`, reportRows);
+    setLastExportedId(id);
+    window.setTimeout(() => setLastExportedId((prev) => (prev === id ? null : prev)), 2200);
     toast.success(`Downloaded ${REPORT_DEFS.find((r) => r.id === id)?.title} report for ${selectedOrg}`);
   };
 
@@ -188,8 +200,16 @@ export default function ReportsPage() {
               </SelectContent>
             </Select>
             <Button size="sm" onClick={() => handleDownload(selectedId)}>
-              <Download className="size-3.5" strokeWidth={1.75} />
-              Export selected CSV
+              <AnimatedIcon iconKey={lastExportedId === selectedId ? "done" : "dl"}>
+                {lastExportedId === selectedId ? (
+                  <SuccessCheck size={14} color="#FFFFFF" />
+                ) : (
+                  <Download className="size-3.5" strokeWidth={1.75} />
+                )}
+              </AnimatedIcon>
+              <TextStateSwap
+                value={lastExportedId === selectedId ? "Exported CSV" : "Export selected CSV"}
+              />
             </Button>
           </>
         }
@@ -220,18 +240,29 @@ export default function ReportsPage() {
                       {rep.title}
                     </span>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Preview ${rep.title}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedId(rep.id);
-                    }}
-                  >
-                    <Eye className="size-3.5" strokeWidth={1.75} />
-                  </Button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <FavoriteButton
+                      itemKey={`report:${rep.id}`}
+                      label={`Bookmark ${rep.title}`}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Preview ${rep.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedId(rep.id);
+                      }}
+                    >
+                      <Eye className="size-3.5" strokeWidth={1.75} />
+                    </Button>
+                  </div>
                 </div>
+                {lastExportedId === rep.id && (
+                  <p className="mt-1 text-[11px]">
+                    <ShimmerText>Freshly generated CSV export</ShimmerText>
+                  </p>
+                )}
                 <p className="mt-1 text-[12px] text-[#737982]">{rep.description}</p>
               </div>
             );
@@ -252,6 +283,7 @@ export default function ReportsPage() {
               Download CSV
             </Button>
           </CardHeader>
+          <SkeletonReveal loadingDurationMs={220} skeleton={<SkeletonTableRows rows={6} />}>
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-left text-[12.5px] border-collapse">
               <thead>
@@ -276,6 +308,7 @@ export default function ReportsPage() {
               </tbody>
             </table>
           </div>
+          </SkeletonReveal>
           <CardContent className="py-3 bg-[#F8F9FB] border-t border-[#E9EBEF] text-[11.5px] text-[#737982]">
             Full dataset export includes all {reportRows.length} rows in UTF-8 CSV format.
           </CardContent>

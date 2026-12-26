@@ -30,6 +30,12 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  AnimatedIcon,
+  SuccessCheck,
+  TextStateSwap,
+  triggerConfettiBurst,
+} from "@/components/motion";
 
 export default function SettingsPage() {
   const settings = useFleetStore((s) => s.settings);
@@ -45,6 +51,7 @@ export default function SettingsPage() {
 
   const [draftOverride, setDraftOverride] = React.useState<Partial<FleetSettings>>({});
   const [resetOpen, setResetOpen] = React.useState(false);
+  const [savedState, setSavedState] = React.useState(false);
 
   const draft: FleetSettings = React.useMemo(
     () => ({ ...settings, ...draftOverride }),
@@ -58,7 +65,10 @@ export default function SettingsPage() {
   const handleSave = () => {
     updateSettings(draft);
     setDraftOverride({});
+    setSavedState(true);
+    triggerConfettiBurst();
     toast.success("FleetX preferences saved locally");
+    window.setTimeout(() => setSavedState(false), 1800);
   };
 
   return (
@@ -73,8 +83,14 @@ export default function SettingsPage() {
               Reset demo data
             </Button>
             <Button size="sm" onClick={handleSave}>
-              <Save className="size-3.5" strokeWidth={1.75} />
-              Save changes
+              <AnimatedIcon iconKey={savedState ? "saved" : "save"}>
+                {savedState ? (
+                  <SuccessCheck size={14} color="#FFFFFF" />
+                ) : (
+                  <Save className="size-3.5" strokeWidth={1.75} />
+                )}
+              </AnimatedIcon>
+              <TextStateSwap value={savedState ? "Saved" : "Save changes"} />
             </Button>
           </>
         }

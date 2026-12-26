@@ -60,6 +60,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CHART_COLORS, TOOLTIP_STYLE } from "@/components/charts/chart-theme";
+import {
+  AnimatedIcon,
+  AvatarGroup,
+  CardStackItem,
+  LearnMoreLink,
+  ShimmerText,
+  SkeletonMetricGrid,
+  SkeletonReveal,
+  SuccessCheck,
+  TextStateSwap,
+} from "@/components/motion";
 
 const MONTH_LABELS = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -80,6 +91,7 @@ export default function DashboardPage() {
   const resetDashboardWidgets = useFleetStore((s) => s.resetDashboardWidgets);
 
   const [customizeOpen, setCustomizeOpen] = React.useState(false);
+  const [exportedState, setExportedState] = React.useState(false);
 
   const kpis = React.useMemo(
     () =>
@@ -283,6 +295,8 @@ export default function DashboardPage() {
       { metric: "Total Maintenance Spend (INR)", value: kpis.totalMaintenanceSpendInr },
     ]);
     toast.success("Overview report exported as CSV");
+    setExportedState(true);
+    window.setTimeout(() => setExportedState(false), 1800);
   };
 
   return (
@@ -290,7 +304,7 @@ export default function DashboardPage() {
       <PageHeader
         meta={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span>{selectedOrg}</span>
+            <ShimmerText className="text-[12px]">{selectedOrg}</ShimmerText>
             <span className="text-[#CBD1D9]">|</span>
             <span>Saturday, 26 Dec 2026</span>
           </span>
@@ -320,8 +334,14 @@ export default function DashboardPage() {
               Customize
             </Button>
             <Button variant="outline" size="sm" onClick={handleExportSummary}>
-              <Download className="size-3.5" strokeWidth={1.75} />
-              Export report
+              <AnimatedIcon iconKey={exportedState ? "done" : "idle"}>
+                {exportedState ? (
+                  <SuccessCheck size={14} />
+                ) : (
+                  <Download className="size-3.5" strokeWidth={1.75} />
+                )}
+              </AnimatedIcon>
+              <TextStateSwap value={exportedState ? "Exported" : "Export report"} />
             </Button>
             <Button size="sm" asChild>
               <Link href="/shipments?new=1">
@@ -361,6 +381,10 @@ export default function DashboardPage() {
 
       {/* Primary KPI Grid (10 core metrics in 2 clean rows of 5) */}
       {isVisible("kpis") && (
+      <SkeletonReveal
+        loadingDurationMs={220}
+        skeleton={<SkeletonMetricGrid count={10} />}
+      >
       <section className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
         <MetricTile
           label="Total Vehicles"
@@ -413,6 +437,7 @@ export default function DashboardPage() {
           subtext="Active over serviceable"
         />
       </section>
+      </SkeletonReveal>
       )}
 
       {/* Row 1 Charts: Shipment performance + Delivery status distribution */}
@@ -711,27 +736,26 @@ export default function DashboardPage() {
               <CardTitle>Vehicles requiring attention</CardTitle>
               <CardDescription>Maintenance, low fuel, or offline units</CardDescription>
             </div>
-            <Link href="/vehicles" className="text-[12px] font-heading text-[#172B4D] hover:underline">
-              Fleet list
-            </Link>
+            <LearnMoreLink href="/vehicles">Fleet list</LearnMoreLink>
           </CardHeader>
           <CardContent className="flex flex-col gap-2.5">
             {attentionVehicles.map((v) => (
-              <Link
-                key={v.id}
-                href={`/vehicles/${v.id}`}
-                className="flex items-center justify-between gap-2 rounded-md bg-[#F8F9FB] px-3 py-2.5 hover:bg-[#EEF2F7] transition-colors"
-              >
-                <div className="min-w-0">
-                  <p className="font-heading text-[12.5px] font-medium text-[#17191C] truncate">
-                    {v.registrationNumber}
-                  </p>
-                  <p className="text-[11.5px] text-[#737982] truncate">
-                    {v.model} · Fuel {Math.round(v.fuelLevelPct)}%
-                  </p>
-                </div>
-                <StatusBadge status={v.status} />
-              </Link>
+              <CardStackItem key={v.id}>
+                <Link
+                  href={`/vehicles/${v.id}`}
+                  className="flex items-center justify-between gap-2 rounded-md border border-transparent bg-[#F8F9FB] px-3 py-2.5 hover:bg-[#EEF2F7] hover:border-[#E1E7F0] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="font-heading text-[12.5px] font-medium text-[#17191C] truncate">
+                      {v.registrationNumber}
+                    </p>
+                    <p className="text-[11.5px] text-[#737982] truncate">
+                      {v.model} · Fuel {Math.round(v.fuelLevelPct)}%
+                    </p>
+                  </div>
+                  <StatusBadge status={v.status} />
+                </Link>
+              </CardStackItem>
             ))}
           </CardContent>
         </Card>
@@ -745,26 +769,23 @@ export default function DashboardPage() {
               <CardTitle>Upcoming maintenance</CardTitle>
               <CardDescription>Scheduled and overdue work orders</CardDescription>
             </div>
-            <Link href="/maintenance" className="text-[12px] font-heading text-[#172B4D] hover:underline">
-              View all
-            </Link>
+            <LearnMoreLink href="/maintenance">View all</LearnMoreLink>
           </CardHeader>
           <CardContent className="flex flex-col gap-2.5">
             {upcomingMaintenance.map((m) => (
-              <div
-                key={m.id}
-                className="flex items-start justify-between gap-2 rounded-md bg-[#F8F9FB] px-3 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="font-heading text-[12.5px] font-medium text-[#17191C] truncate">
-                    {m.type}
-                  </p>
-                  <p className="text-[11.5px] text-[#737982] truncate">
-                    {m.vehicleId} · {formatDate(m.scheduledDate)} · {formatINR(m.costInr)}
-                  </p>
+              <CardStackItem key={m.id}>
+                <div className="flex items-start justify-between gap-2 rounded-md border border-transparent bg-[#F8F9FB] px-3 py-2.5 hover:border-[#E1E7F0] transition-colors">
+                  <div className="min-w-0">
+                    <p className="font-heading text-[12.5px] font-medium text-[#17191C] truncate">
+                      {m.type}
+                    </p>
+                    <p className="text-[11.5px] text-[#737982] truncate">
+                      {m.vehicleId} · {formatDate(m.scheduledDate)} · {formatINR(m.costInr)}
+                    </p>
+                  </div>
+                  <StatusBadge status={m.status} />
                 </div>
-                <StatusBadge status={m.status} />
-              </div>
+              </CardStackItem>
             ))}
           </CardContent>
         </Card>
@@ -774,10 +795,18 @@ export default function DashboardPage() {
             <div>
               <CardTitle>Top driver performance</CardTitle>
               <CardDescription>Highest rated active drivers</CardDescription>
+              <AvatarGroup
+                className="mt-2"
+                maxVisible={4}
+                members={drivers.slice(0, 8).map((d) => ({
+                  id: d.id,
+                  name: d.name,
+                  role: `${d.driverType} · ${d.baseCity}`,
+                  initials: d.initials,
+                }))}
+              />
             </div>
-            <Link href="/drivers" className="text-[12px] font-heading text-[#172B4D] hover:underline">
-              Roster
-            </Link>
+            <LearnMoreLink href="/drivers">Roster</LearnMoreLink>
           </CardHeader>
           <CardContent className="flex flex-col gap-2.5">
             {topDrivers.map((d) => (
@@ -813,29 +842,26 @@ export default function DashboardPage() {
               <CardTitle>Recent fleet activities</CardTitle>
               <CardDescription>Simulated telemetry check-ins</CardDescription>
             </div>
-            <Link href="/live-fleet" className="text-[12px] font-heading text-[#172B4D] hover:underline">
-              Live map
-            </Link>
+            <LearnMoreLink href="/live-fleet">Live map</LearnMoreLink>
           </CardHeader>
           <CardContent className="flex flex-col gap-2.5">
             {trackingEvents.slice(0, 5).map((ev) => (
-              <div
-                key={ev.id}
-                className="flex flex-col gap-0.5 rounded-md bg-[#F8F9FB] px-3 py-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-heading text-[12.5px] font-medium text-[#17191C]">
-                    {ev.registrationNumber}
-                  </span>
-                  <span className="text-[11px] text-[#9AA0A8] tabular-nums">
-                    {formatDateTime(ev.timestampIso)}
-                  </span>
+              <CardStackItem key={ev.id}>
+                <div className="flex flex-col gap-0.5 rounded-md border border-transparent bg-[#F8F9FB] px-3 py-2.5 hover:border-[#E1E7F0] transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-heading text-[12.5px] font-medium text-[#17191C]">
+                      {ev.registrationNumber}
+                    </span>
+                    <span className="text-[11px] text-[#9AA0A8] tabular-nums">
+                      {formatDateTime(ev.timestampIso)}
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-[#58606B] truncate">{ev.event}</p>
+                  <p className="text-[11px] text-[#9AA0A8] truncate">
+                    {ev.location} · {ev.driverName}
+                  </p>
                 </div>
-                <p className="text-[11.5px] text-[#58606B] truncate">{ev.event}</p>
-                <p className="text-[11px] text-[#9AA0A8] truncate">
-                  {ev.location} · {ev.driverName}
-                </p>
-              </div>
+              </CardStackItem>
             ))}
           </CardContent>
         </Card>
