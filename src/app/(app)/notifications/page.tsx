@@ -83,7 +83,7 @@ export default function NotificationsPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={n.severity ?? "Medium"} />
-                <span className="text-[11.5px] uppercase text-[#737982] font-heading">
+                <span className="text-[11.5px] capitalize text-[#646E7D] font-heading">
                   {n.category}
                 </span>
                 <span className="text-[11px] text-[#9AA0A8] tabular-nums">

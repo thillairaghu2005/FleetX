@@ -165,6 +165,7 @@ Open `http://localhost:3000` in your browser (`/` redirects to `/dashboard`).
 ## Documentation Index
 
 ### Project & Feature Reports (`docs/`)
+- [DESIGN.md](DESIGN.md)
 - [AGENT_SKILLS.md](docs/AGENT_SKILLS.md)
 - [ADVANCED_FEATURES_REPORT.md](docs/ADVANCED_FEATURES_REPORT.md)
 - [NEW_MODULE_ARCHITECTURE.md](docs/NEW_MODULE_ARCHITECTURE.md)

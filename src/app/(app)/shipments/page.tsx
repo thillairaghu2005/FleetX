@@ -44,7 +44,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   ErrorShake,
   FavoriteButton,
-  triggerConfettiBurst,
 } from "@/components/motion";
 
 const SHIPMENT_STATUSES: ShipmentStatus[] = [
@@ -272,7 +271,6 @@ export default function ShipmentsPage() {
         return;
       }
       toast.success(`Created shipment ${res.shipment.id} · saved to browser storage`);
-      triggerConfettiBurst();
     }
 
     setDialogOpen(false);
@@ -409,6 +407,7 @@ export default function ShipmentsPage() {
       },
       {
         accessorKey: "weightKg",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader label="Weight" onClick={column.getToggleSortingHandler()} />
         ),
@@ -420,8 +419,9 @@ export default function ShipmentsPage() {
       },
       {
         accessorKey: "valueInr",
+        meta: { align: "right" },
         header: ({ column }) => (
-          <SortableHeader label="Declared Value" onClick={column.getToggleSortingHandler()} />
+          <SortableHeader label="Declared value" onClick={column.getToggleSortingHandler()} />
         ),
         cell: ({ row }) => (
           <span className="tabular-nums text-[#58606B]">

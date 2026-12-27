@@ -34,7 +34,6 @@ import {
   AnimatedIcon,
   SuccessCheck,
   TextStateSwap,
-  triggerConfettiBurst,
 } from "@/components/motion";
 
 export default function SettingsPage() {
@@ -66,7 +65,6 @@ export default function SettingsPage() {
     updateSettings(draft);
     setDraftOverride({});
     setSavedState(true);
-    triggerConfettiBurst();
     toast.success("FleetX preferences saved locally");
     window.setTimeout(() => setSavedState(false), 1800);
   };

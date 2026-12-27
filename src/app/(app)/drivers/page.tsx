@@ -36,7 +36,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { AvatarGroup, triggerConfettiBurst } from "@/components/motion";
+import { AvatarGroup } from "@/components/motion";
 
 const DRIVER_STATUSES: DriverStatus[] = [
   "On Duty",
@@ -199,7 +199,6 @@ export default function DriversPage() {
         joinedDate: new Date().toISOString(),
       });
       if (vehicleId) assignVehicleToDriver(created.id, vehicleId);
-      triggerConfettiBurst();
       toast.success(`Added driver ${created.name}`);
     }
     setDialogOpen(false);
@@ -291,6 +290,7 @@ export default function DriversPage() {
       },
       {
         accessorKey: "completedDeliveries",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader label="Deliveries" onClick={column.getToggleSortingHandler()} />
         ),
@@ -302,6 +302,7 @@ export default function DriversPage() {
       },
       {
         accessorKey: "rating",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader label="Rating" onClick={column.getToggleSortingHandler()} />
         ),

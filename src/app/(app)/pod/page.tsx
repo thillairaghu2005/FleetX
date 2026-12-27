@@ -10,7 +10,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { MetricTile } from "@/components/layout/metric-tile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ClearableInput } from "@/components/motion";
 import {
   Card,
   CardContent,
@@ -109,12 +110,14 @@ export default function PodPage() {
       </Card>
 
       {/* POD Gallery / Registry */}
-      <div className="flex items-center justify-between gap-3">
-        <Input
+      <div className="flex flex-col gap-1.5 max-w-sm">
+        <Label htmlFor="pod-search">Search delivery receipts</Label>
+        <ClearableInput
+          id="pod-search"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search POD ID, shipment ID, receiver, or dock..."
-          className="max-w-sm h-9 text-[13px]"
+          onValueChange={setSearch}
+          placeholder="POD ID, shipment ID, receiver, or dock..."
+          className="h-9 text-[13px]"
         />
       </div>
 

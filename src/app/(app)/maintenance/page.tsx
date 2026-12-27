@@ -224,7 +224,7 @@ export default function MaintenancePage() {
     () => [
       {
         accessorKey: "id",
-        header: "Work Order",
+        header: "Work order",
         cell: ({ row }) => (
           <span className="font-heading font-medium text-[#172B4D]">{row.original.id}</span>
         ),
@@ -246,7 +246,7 @@ export default function MaintenancePage() {
       },
       {
         accessorKey: "type",
-        header: "Service Type",
+        header: "Service type",
         cell: ({ row }) => (
           <div className="flex flex-col">
             <span className="text-[#17191C]">{row.original.type}</span>
@@ -274,6 +274,7 @@ export default function MaintenancePage() {
       },
       {
         accessorKey: "costInr",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader label="Cost" onClick={column.getToggleSortingHandler()} />
         ),

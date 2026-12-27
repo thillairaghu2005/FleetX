@@ -159,7 +159,7 @@ export function DataTable<TData>({
   const endRow = Math.min(totalRows, currentPage * pageSize);
 
   return (
-    <div className="rounded-lg border border-[#E9EBEF] bg-white overflow-hidden">
+    <div className="rounded-lg border border-[#E6EAF0] bg-white shadow-[var(--fx-shadow-xs)] overflow-hidden">
       {/* Toolbar */}
       {(onSearchChange || filters || onExport || onImportCsv) && (
         <div className="flex flex-col gap-2.5 p-4 lg:flex-row lg:items-center lg:justify-between border-b border-[#E9EBEF]">
@@ -373,17 +373,23 @@ export function DataTable<TData>({
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
             {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id} className="bg-[#F8F9FB] border-b border-[#E9EBEF]">
-                {hg.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    className="h-9 px-4 font-heading text-[11.5px] font-medium text-[#737982] whitespace-nowrap"
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </th>
-                ))}
+              <tr key={hg.id} className="bg-[#F4F6F9] border-b border-[#E6EAF0]">
+                {hg.headers.map((header) => {
+                  const align = (header.column.columnDef.meta as { align?: "left" | "right" } | undefined)?.align;
+                  return (
+                    <th
+                      key={header.id}
+                      className={cn(
+                        "h-9 px-4 font-heading text-[11.5px] font-medium text-[#646E7D] whitespace-nowrap",
+                        align === "right" && "text-right"
+                      )}
+                    >
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </th>
+                  );
+                })}
               </tr>
             ))}
           </thead>
@@ -415,17 +421,21 @@ export function DataTable<TData>({
                     row.getIsSelected() && "bg-[#F4F7FB]"
                   )}
                 >
-                  {row.getVisibleCells().map((cell) => (
-                    <td
-                      key={cell.id}
-                      className={cn(
-                        "px-4 text-[#17191C] align-middle whitespace-nowrap",
-                        tableDensity === "compact" ? "py-1.5" : "py-2.5"
-                      )}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
+                  {row.getVisibleCells().map((cell) => {
+                    const align = (cell.column.columnDef.meta as { align?: "left" | "right" } | undefined)?.align;
+                    return (
+                      <td
+                        key={cell.id}
+                        className={cn(
+                          "px-4 text-[#17191C] align-middle whitespace-nowrap",
+                          align === "right" && "text-right tabular-nums",
+                          tableDensity === "compact" ? "py-1.5" : "py-2.5"
+                        )}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))
             )}

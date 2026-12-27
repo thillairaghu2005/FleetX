@@ -7,7 +7,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Radio,
-  ShieldAlert,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";

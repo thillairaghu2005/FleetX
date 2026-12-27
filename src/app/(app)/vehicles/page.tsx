@@ -42,7 +42,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   ErrorShake,
   FavoriteButton,
-  triggerConfettiBurst,
 } from "@/components/motion";
 
 const VEHICLE_TYPES: VehicleType[] = [
@@ -250,7 +249,6 @@ export default function VehiclesPage() {
         return;
       }
       toast.success(`Added ${res.vehicle.registrationNumber} · saved to browser storage`);
-      triggerConfettiBurst();
     }
     setDialogOpen(false);
   };
@@ -445,6 +443,7 @@ export default function VehiclesPage() {
       },
       {
         accessorKey: "mileageKm",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader
             label="Odometer"

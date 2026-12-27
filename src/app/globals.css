@@ -24,11 +24,27 @@
   --bg-secondary: #f8f9fb;
   --bg-surface: #ffffff;
   --text-primary: #17191c;
-  --text-secondary: #737982;
-  --text-muted: #9aa0a8;
-  --border-color: #e9ebef;
+  --text-secondary: #646e7d;
+  --text-muted: #8f98a6;
+  --border-color: #e6eaf0;
   --brand-primary: #172b4d;
   --brand-secondary: #64748b;
+
+  /* Cool blue-tinted neutral surfaces & semantic roles */
+  --fx-surface-subtle: #f4f6f9;
+  --fx-surface-hover: #eef2f6;
+  --fx-border-strong: #cbd2dc;
+  --fx-focus-ring: rgba(23, 43, 77, 0.22);
+  --fx-success: #1d5c43;
+  --fx-warning: #85520a;
+  --fx-error: #8f2424;
+  --fx-info: #172b4d;
+
+  /* Layered restrained elevation system */
+  --fx-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.03);
+  --fx-shadow-sm: 0 2px 6px -1px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --fx-shadow-md: 0 10px 28px -10px rgba(23, 25, 28, 0.16), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --fx-shadow-lg: 0 18px 42px -14px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(15, 23, 42, 0.06);
 
   /* Centralized FleetX motion tokens */
   --fx-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);

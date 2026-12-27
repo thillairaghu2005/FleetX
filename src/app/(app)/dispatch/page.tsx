@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { MetricTile } from "@/components/layout/metric-tile";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AnimatedCheckbox } from "@/components/motion";
 import { Label } from "@/components/ui/label";
 import {
   Card,
@@ -165,12 +166,10 @@ export default function DispatchPage() {
               </Select>
             </div>
             <div className="flex items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[#58606B] cursor-pointer whitespace-nowrap">
-                <input
-                  type="checkbox"
+              <label className="inline-flex items-center gap-2 text-[12px] text-[#58606B] cursor-pointer whitespace-nowrap">
+                <AnimatedCheckbox
                   checked={requireApproval}
                   onChange={(e) => setRequireApproval(e.target.checked)}
-                  className="size-3.5 accent-[#172B4D]"
                 />
                 Require approval
               </label>
@@ -208,12 +207,17 @@ export default function DispatchPage() {
                 <thead>
                   <tr className="bg-[#F8F9FB] border-y border-[#E9EBEF] text-[#737982] font-heading text-[11.5px]">
                     <th className="py-2.5 px-4 w-10">
-                      <input
-                        type="checkbox"
-                        aria-label="Select visible queue"
+                      <AnimatedCheckbox
+                        ariaLabel="Select visible queue"
                         checked={
                           unassignedShipments.slice(0, 15).length > 0 &&
                           unassignedShipments
+                            .slice(0, 15)
+                            .every((s) => selectedQueueIds.includes(s.id))
+                        }
+                        indeterminate={
+                          selectedQueueIds.length > 0 &&
+                          !unassignedShipments
                             .slice(0, 15)
                             .every((s) => selectedQueueIds.includes(s.id))
                         }
@@ -224,7 +228,6 @@ export default function DispatchPage() {
                               : []
                           )
                         }
-                        className="size-3.5 accent-[#172B4D]"
                       />
                     </th>
                     <th className="py-2.5 px-4 font-medium">Shipment</th>
@@ -238,8 +241,8 @@ export default function DispatchPage() {
                   {unassignedShipments.slice(0, 15).map((s) => (
                     <tr key={s.id} className="border-b border-[#F0F2F5] last:border-b-0 hover:bg-[#F8F9FB]">
                       <td className="py-2.5 px-4">
-                        <input
-                          type="checkbox"
+                        <AnimatedCheckbox
+                          ariaLabel={`Select shipment ${s.id}`}
                           checked={selectedQueueIds.includes(s.id)}
                           onChange={(e) =>
                             setSelectedQueueIds((prev) =>
@@ -248,7 +251,6 @@ export default function DispatchPage() {
                                 : prev.filter((id) => id !== s.id)
                             )
                           }
-                          className="size-3.5 accent-[#172B4D]"
                         />
                       </td>
                       <td className="py-2.5 px-4">

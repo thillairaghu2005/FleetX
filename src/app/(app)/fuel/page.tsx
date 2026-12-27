@@ -241,7 +241,7 @@ export default function FuelPage() {
       },
       {
         accessorKey: "fuelType",
-        header: "Fuel Type",
+        header: "Fuel type",
         cell: ({ row }) => <span className="text-[#58606B]">{row.original.fuelType}</span>,
       },
       {
@@ -253,6 +253,7 @@ export default function FuelPage() {
       },
       {
         accessorKey: "quantityLitres",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader label="Quantity" onClick={column.getToggleSortingHandler()} />
         ),
@@ -262,7 +263,8 @@ export default function FuelPage() {
       },
       {
         accessorKey: "pricePerLitreInr",
-        header: "Unit Price",
+        meta: { align: "right" },
+        header: "Unit price",
         cell: ({ row }) => (
           <span className="tabular-nums text-[#737982]">
             ₹{row.original.pricePerLitreInr.toFixed(2)}
@@ -271,8 +273,9 @@ export default function FuelPage() {
       },
       {
         accessorKey: "totalCostInr",
+        meta: { align: "right" },
         header: ({ column }) => (
-          <SortableHeader label="Total Cost" onClick={column.getToggleSortingHandler()} />
+          <SortableHeader label="Total cost" onClick={column.getToggleSortingHandler()} />
         ),
         cell: ({ row }) => (
           <span className="font-heading font-medium tabular-nums">

@@ -34,7 +34,13 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <DialogFooter>
+        <DialogFooter
+          className={
+            destructive
+              ? "sm:justify-between border-t border-[#E6EAF0] pt-4 mt-5"
+              : "mt-5"
+          }
+        >
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

@@ -578,10 +578,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 FleetX
               </Link>
-              <span className="text-[#CBD1D9] hidden md:inline">/</span>
+              <span className="text-[#CBD1D9] hidden xl:inline">/</span>
               <Link
                 href="/organizations"
-                className="hidden md:inline text-[#737982] hover:text-[#17191C] truncate max-w-[170px]"
+                className="hidden xl:inline text-[#737982] hover:text-[#17191C] truncate max-w-[170px]"
               >
                 {selectedOrg}
               </Link>
@@ -613,10 +613,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="flex h-8 items-center gap-2 rounded-md border border-[#E9EBEF] bg-[#F8F9FB] px-2.5 text-[12.5px] text-[#737982] hover:border-[#D3D8E0] hover:text-[#17191C] transition-colors cursor-pointer"
             >
               <Search className="size-3.5 shrink-0" strokeWidth={1.75} />
-              <span className="hidden md:inline whitespace-nowrap">
+              <span className="hidden xl:inline whitespace-nowrap">
                 Search vehicles, drivers, shipments...
               </span>
-              <span className="hidden sm:inline md:hidden">Command</span>
+              <span className="hidden sm:inline xl:hidden">Search</span>
               <span className="hidden xl:inline rounded border border-[#E1E5EB] bg-white px-1.5 py-0 text-[10.5px] text-[#737982]">
                 Ctrl K
               </span>

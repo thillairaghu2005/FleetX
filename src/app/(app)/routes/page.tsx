@@ -154,7 +154,7 @@ export default function RoutesPage() {
       },
       {
         accessorKey: "stops",
-        header: "Intermediate Stops",
+        header: "Intermediate stops",
         cell: ({ row }) => (
           <span className="text-[#58606B]">
             {row.original.stops.length > 0
@@ -165,6 +165,7 @@ export default function RoutesPage() {
       },
       {
         accessorKey: "totalDistanceKm",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader label="Distance" onClick={column.getToggleSortingHandler()} />
         ),
@@ -176,7 +177,8 @@ export default function RoutesPage() {
       },
       {
         accessorKey: "estimatedDurationMin",
-        header: "Est. Duration",
+        meta: { align: "right" },
+        header: "Est. duration",
         cell: ({ row }) => (
           <span className="tabular-nums text-[#58606B]">
             {formatDuration(row.original.estimatedDurationMin)}
@@ -185,6 +187,7 @@ export default function RoutesPage() {
       },
       {
         accessorKey: "shipmentCount",
+        meta: { align: "right" },
         header: ({ column }) => (
           <SortableHeader label="Shipments" onClick={column.getToggleSortingHandler()} />
         ),
@@ -194,8 +197,9 @@ export default function RoutesPage() {
       },
       {
         accessorKey: "onTimeRatePct",
+        meta: { align: "right" },
         header: ({ column }) => (
-          <SortableHeader label="On-Time" onClick={column.getToggleSortingHandler()} />
+          <SortableHeader label="On-time" onClick={column.getToggleSortingHandler()} />
         ),
         cell: ({ row }) => (
           <span className="tabular-nums text-[#17191C]">

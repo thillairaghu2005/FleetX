@@ -24,6 +24,7 @@ import { MetricTile } from "@/components/layout/metric-tile";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FavoriteButton, TextStateSwap, triggerConfettiBurst } from "@/components/motion";
+import { ShipmentProgress } from "@/components/shipments/shipment-progress";
 import {
   Card,
   CardContent,
@@ -191,6 +192,8 @@ export default function ShipmentDetailPage() {
         <MetricTile label="Expected Delivery" value={formatDate(shipment.expectedDeliveryDate)} />
         <MetricTile label="Route Distance" value={route ? formatKm(route.totalDistanceKm) : "—"} subtext={route?.code} />
       </div>
+
+      <ShipmentProgress status={shipment.status} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Route Visualization */}
