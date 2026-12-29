@@ -3,7 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { FX_DUR, FX_EASE_ENTER } from "./motion-tokens";
+import { FX_EASE_ENTER } from "./motion-tokens";
 
 export function AnimatedDropdownPanel({
   open,
@@ -20,10 +20,19 @@ export function AnimatedDropdownPanel({
     <AnimatePresence>
       {open && (
         <motion.div
-          initial={{ opacity: 0, y: -5, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -4, scale: 0.97 }}
-          transition={{ duration: FX_DUR.dropdown, ease: FX_EASE_ENTER }}
+          initial={{ opacity: 0, y: -5, scale: 0.97 }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            transition: { duration: 0.25, ease: FX_EASE_ENTER },
+          }}
+          exit={{
+            opacity: 0,
+            y: -4,
+            scale: 0.99,
+            transition: { duration: 0.15, ease: FX_EASE_ENTER },
+          }}
           style={{ transformOrigin: align === "right" ? "top right" : "top left" }}
           className={cn(
             "absolute mt-1.5 rounded-md border border-[#E9EBEF] bg-white shadow-[0_10px_28px_-10px_rgba(23,25,28,0.18)] z-40",
