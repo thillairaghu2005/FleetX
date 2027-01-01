@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "cleanUrls": true,
+  "installCommand": "sh tools/vercel-install.sh",
+  "buildCommand": "sh tools/vercel-build.sh",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/health", "destination": "/api/health.json" },
+    { "source": "/api/kpis", "destination": "/api/kpis.json" },
+    { "source": "/api/vehicles", "destination": "/api/vehicles.json" },
+    { "source": "/api/shipments", "destination": "/api/shipments.json" },
+    { "source": "/api/organizations", "destination": "/api/organizations.json" }
+  ]
+}

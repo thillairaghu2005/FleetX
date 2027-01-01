@@ -2,13 +2,13 @@ namespace fleetx
 
 @derive(cli.Command)
 pub struct FleetxCli {
-    @cli.Command(positional: true, help: "Subcommand: serve | status | audit | query | export | stress")
+    @cli.Command(positional: true, help: "Subcommand: serve | status | audit | query | export | export-site | stress")
     command: str,
     @cli.Command(short: "p", help: "HTTP port for serve", default: "3011")
     port: u16,
     @cli.Command(short: "q", help: "Query text for copilot or entity for export", default: "monthly summary")
     arg: str,
-    @cli.Command(short: "o", help: "Optional output file path", default: "")
+    @cli.Command(short: "o", help: "Optional output file or directory path", default: "")
     out: str,
     @cli.Command(short: "c", help: "Stress fleet vehicle count", default: "1000")
     count: u64,
@@ -65,6 +65,12 @@ pub fn run_non_server_cli(cmd: FleetxCli) -> u8 needs { std.sys.Stdio, std.sys.F
         }
         return if resp.status == 200u16 { 0u8 } else { 1u8 }
     }
+    if cmd.command == "export-site" {
+        let dest = if cmd.out.is_empty() { "dist" } else { cmd.out.clone() }
+        let written = fleetx.web.export_static_site(mut store, dest)?
+        std.sys.Stdio.write_out("Exported $written Pure-Blood static pages & APIs to $dest\n")?
+        return 0u8
+    }
     if cmd.command == "stress" {
         let stress = fleetx.intel.build_stress_fleet(
             cmd.count,
@@ -74,7 +80,7 @@ pub fn run_non_server_cli(cmd: FleetxCli) -> u8 needs { std.sys.Stdio, std.sys.F
         std.sys.Stdio.write_out("Stress Fleet Built: ${stress.len()} vehicles (base store ${store.dataset.vehicles.len()} intact)\n")?
         return 0u8
     }
-    std.sys.Stdio.write_out("Unknown command '${cmd.command}'. Use: serve | status | audit | query | export | stress\n")?
+    std.sys.Stdio.write_out("Unknown command '${cmd.command}'. Use: serve | status | audit | query | export | export-site | stress\n")?
     2u8
 }
 

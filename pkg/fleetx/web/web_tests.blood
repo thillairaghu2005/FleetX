@@ -115,3 +115,16 @@ test "http.App live router handles requests via http.call" {
         assert body_text(res).contains("\"total_vehicles\":100")
     }
 }
+
+test "static site exporter covers all pages, detail routes, assets, JSON APIs, and CSVs" {
+    let store = fleetx.data.create_initial_store()
+    let entries = static_route_paths(store)
+    // 51 static/PWA/API/CSV routes + 100 vehicles + 75 drivers + 50 routes + 500 shipments = 776
+    assert entries.len() == 776
+    let index_html = render_static_file_body(mut store, "/")
+    assert index_html.contains("Logistics Control Tower")
+    let veh_html = render_static_file_body(mut store, "/vehicles/VH-001")
+    assert veh_html.contains("VH-001")
+    let kpis_json = render_static_file_body(mut store, "/api/kpis")
+    assert kpis_json.contains("\"total_vehicles\":100")
+}

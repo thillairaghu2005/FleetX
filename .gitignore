@@ -1,5 +1,7 @@
 # Blood build & local artifacts
 /target/
+/dist/
+fleetx
 *.exe
 *.dll
 *.so
