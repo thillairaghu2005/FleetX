@@ -1,0 +1,207 @@
+namespace fleetx.intel
+
+@derive(Eq, Show, std.Json)
+pub struct MonthlyMarginPoint {
+    pub month: str
+    pub revenue_k: i64
+    pub expense_k: i64
+    pub margin_k: i64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct VehicleProfitabilityRow {
+    pub vehicle_id: str
+    pub registration_number: str
+    pub model: str
+    pub revenue_inr: i64
+    pub cost_inr: i64
+    pub profit_inr: i64
+    pub margin_pct: f64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FinancialSummary {
+    pub total_revenue_inr: i64
+    pub total_fuel_expense_inr: i64
+    pub total_maintenance_expense_inr: i64
+    pub total_toll_expense_inr: i64
+    pub total_driver_expense_inr: i64
+    pub total_operating_expense_inr: i64
+    pub net_margin_inr: i64
+    pub margin_pct: f64
+    pub cost_per_km_inr: f64
+    pub cost_per_shipment_inr: f64
+    pub revenue_per_vehicle_inr: f64
+    pub monthly_margins: Vec<MonthlyMarginPoint>
+    pub vehicle_profitability: Vec<VehicleProfitabilityRow>
+}
+
+pub fn compute_financial_intelligence(
+    vehicles: [fleetx.core.Vehicle],
+    shipments: [fleetx.core.Shipment],
+    fuel: [fleetx.core.FuelTransaction],
+    maintenance: [fleetx.core.MaintenanceRecord],
+    fastag: [fleetx.core.FastagTransaction],
+) -> FinancialSummary {
+    let fuel_exp: i64 = 0
+    let fuel_by_veh: Map<str, i64> = Map.new()
+    for f in fuel {
+        fuel_exp += f.total_cost_inr
+        let prev = fuel_by_veh.get(f.vehicle_id) ?? 0
+        fuel_by_veh.insert(f.vehicle_id.clone(), prev + f.total_cost_inr)
+    }
+
+    let maint_exp: i64 = 0
+    let maint_by_veh: Map<str, i64> = Map.new()
+    for m in maintenance {
+        maint_exp += m.cost_inr
+        let prev = maint_by_veh.get(m.vehicle_id) ?? 0
+        maint_by_veh.insert(m.vehicle_id.clone(), prev + m.cost_inr)
+    }
+
+    let toll_base: i64 = 0
+    for t in fastag {
+        toll_base += t.amount_inr
+    }
+    let toll_exp = toll_base * 8
+    let driver_exp = std.f64.round(vehicles.len().to_f64() * 6.0 * 24500.0 * 0.75).to_i64()
+    let total_opex = fuel_exp + maint_exp + toll_exp + driver_exp
+
+    let rev_sum = 0.0
+    let rev_by_veh: Map<str, f64> = Map.new()
+    for s in shipments {
+        if s.status != .Cancelled {
+            let fee = s.value_inr.to_f64() * 0.048 + s.weight_kg.to_f64() * 3.1
+            rev_sum += fee
+            if s.assigned_vehicle_id is .Some(vid) {
+                let prev = rev_by_veh.get(vid) ?? 0.0
+                rev_by_veh.insert(vid.clone(), prev + fee)
+            }
+        }
+    }
+    let total_rev = std.f64.round(rev_sum).to_i64()
+    let net_margin = total_rev - total_opex
+    let margin_pct = if total_rev > 0 {
+        fleetx.core.round_1_decimal((net_margin.to_f64() / total_rev.to_f64()) * 100.0)
+    } else {
+        0.0
+    }
+
+    let active_km = 0.0
+    for v in vehicles {
+        active_km += v.mileage_km.to_f64() * 0.16
+    }
+    let km_denom = if active_km > 1.0 { active_km } else { 1.0 }
+    let cost_per_km = fleetx.core.round_2_decimals(total_opex.to_f64() / km_denom)
+    let shp_denom = if shipments.len() > 0 { shipments.len().to_f64() } else { 1.0 }
+    let cost_per_shp = fleetx.core.round_1_decimal(total_opex.to_f64() / shp_denom)
+    let veh_denom = if vehicles.len() > 0 { vehicles.len().to_f64() } else { 1.0 }
+    let rev_per_veh = fleetx.core.round_1_decimal(total_rev.to_f64() / veh_denom)
+
+    let months: [str; 6] = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let weights: [f64; 6] = [0.14, 0.15, 0.16, 0.18, 0.18, 0.19]
+    let monthly: Vec<MonthlyMarginPoint> = []
+    for i in 0u64..6u64 {
+        let r_k = std.f64.round((total_rev.to_f64() * weights[i]) / 1000.0).to_i64()
+        let e_k = std.f64.round((total_opex.to_f64() * weights[i]) / 1000.0).to_i64()
+        monthly.push(MonthlyMarginPoint {
+            month: months[i].clone(),
+            revenue_k: r_k,
+            expense_k: e_k,
+            margin_k: r_k - e_k,
+        })
+    }
+
+    let prof: Vec<VehicleProfitabilityRow> = []
+    let limit = if vehicles.len() < 20 { vehicles.len() } else { 20 }
+    for i in 0..limit {
+        let v = vehicles[i]
+        let default_rev = total_rev.to_f64() / veh_denom
+        let v_rev = std.f64.round(rev_by_veh.get(v.id) ?? default_rev).to_i64()
+        let v_cost = (fuel_by_veh.get(v.id) ?? 0) + (maint_by_veh.get(v.id) ?? 0) + 125000
+        let v_profit = v_rev - v_cost
+        let v_margin = if v_rev > 0 {
+            fleetx.core.round_1_decimal((v_profit.to_f64() / v_rev.to_f64()) * 100.0)
+        } else {
+            0.0
+        }
+        prof.push(VehicleProfitabilityRow {
+            vehicle_id: v.id.clone(),
+            registration_number: v.registration_number.clone(),
+            model: "${v.manufacturer} ${v.model}",
+            revenue_inr: v_rev,
+            cost_inr: v_cost,
+            profit_inr: v_profit,
+            margin_pct: v_margin,
+        })
+    }
+
+    FinancialSummary {
+        total_revenue_inr: total_rev,
+        total_fuel_expense_inr: fuel_exp,
+        total_maintenance_expense_inr: maint_exp,
+        total_toll_expense_inr: toll_exp,
+        total_driver_expense_inr: driver_exp,
+        total_operating_expense_inr: total_opex,
+        net_margin_inr: net_margin,
+        margin_pct,
+        cost_per_km_inr: cost_per_km,
+        cost_per_shipment_inr: cost_per_shp,
+        revenue_per_vehicle_inr: rev_per_veh,
+        monthly_margins: move monthly,
+        vehicle_profitability: move prof,
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub struct WhatIfScenarioInput {
+    pub added_vehicles: i64
+    pub fuel_price_delta_pct: i64
+    pub corridor_delay_pct: i64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct WhatIfScenarioResult {
+    pub projected_monthly_capacity_shipments: i64
+    pub projected_fuel_spend_inr: i64
+    pub projected_on_time_rate_pct: f64
+    pub projected_net_margin_inr: i64
+    pub recommendation: str
+}
+
+pub fn run_what_if_simulation(
+    kpis: FleetKpis,
+    fin: FinancialSummary,
+    input: WhatIfScenarioInput,
+) -> WhatIfScenarioResult {
+    let base_vehs = if kpis.total_vehicles > 0 { kpis.total_vehicles.to_i64() } else { 1 }
+    let next_vehs = if base_vehs + input.added_vehicles > 1 { base_vehs + input.added_vehicles } else { 1 }
+    let cap_factor = next_vehs.to_f64() / base_vehs.to_f64()
+    let projected_shipments = std.f64.round(kpis.total_shipments.to_f64() * cap_factor).to_i64()
+
+    let fuel_mult = 1.0 + (input.fuel_price_delta_pct.to_f64() / 100.0)
+    let proj_fuel = std.f64.round(fin.total_fuel_expense_inr.to_f64() * fuel_mult * cap_factor).to_i64()
+    let fuel_delta = proj_fuel - fin.total_fuel_expense_inr
+
+    let rev_delta = std.f64.round((fin.total_revenue_inr.to_f64() * (cap_factor - 1.0)) * 0.85).to_i64()
+    let proj_margin = fin.net_margin_inr + rev_delta - fuel_delta
+
+    let delay_impact = input.corridor_delay_pct.to_f64() * 0.35 - input.added_vehicles.to_f64() * 0.15
+    let proj_sla = fleetx.core.round_1_decimal(std.f64.clamp(kpis.on_time_delivery_rate_pct - delay_impact, 62.0, 99.5))
+
+    let rec = if proj_sla < 85.0 {
+        "Corridor congestion threatens SLA; prioritize route optimization and shift ${input.added_vehicles + 5} reserve units to peak hubs."
+    } else if fuel_delta > 300000 {
+        "Fuel sensitivity is elevated; transition regional runs to CNG/EV units and enforce idle cut-off rules."
+    } else {
+        "Fleet economics remain resilient under modeled demand and fuel variance."
+    }
+
+    WhatIfScenarioResult {
+        projected_monthly_capacity_shipments: projected_shipments,
+        projected_fuel_spend_inr: proj_fuel,
+        projected_on_time_rate_pct: proj_sla,
+        projected_net_margin_inr: proj_margin,
+        recommendation: move rec,
+    }
+}

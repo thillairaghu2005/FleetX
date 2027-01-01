@@ -1,0 +1,14 @@
+Workspace {
+    members: [
+        "pkg/fleetx/core",
+        "pkg/fleetx/data",
+        "pkg/fleetx/intel",
+        "pkg/fleetx/web",
+        "apps/fleetx"
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+        Grant { via: ["http", "tls"], source: .Blood, caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
+    ]
+}

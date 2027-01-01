@@ -1,0 +1,76 @@
+namespace fleetx.web
+
+priv fn active_driver_record(store: fleetx.data.FleetStore) -> fleetx.core.Driver {
+    for d in store.dataset.drivers {
+        if d.id == store.active_driver_id {
+            return d.clone()
+        }
+    }
+    store.dataset.drivers[0].clone()
+}
+
+pub fn render_driver_pwa_page(store: fleetx.data.FleetStore, subpage: str) -> html.Html {
+    let drv = active_driver_record(store)
+    let path = "/driver/$subpage"
+    render_driver_shell(store, "Driver $subpage", path) { mut b =>
+        b.open("div", [("class", "card")])
+        b.element("h1", [("class", "page-title")], "${drv.name} (${drv.id})")
+        b.element("p", [("class", "page-subtitle")], "Base: ${drv.base_city} · Rating ${fleetx.core.format_fixed_2(drv.rating)} · ${fleetx.core.driver_status_label(drv.status)}")
+        b.close("div")
+
+        if subpage == "dashboard" || subpage == "" {
+            b.open("div", [("class", "grid grid-2")])
+            kpi_tile(mut b, "Assigned Vehicle", drv.assigned_vehicle_id ?? "Unassigned", "Active shift")
+            kpi_tile(mut b, "Completed Drops", "${drv.completed_deliveries}", "${drv.total_trips} total trips")
+            b.close("div")
+        } else if subpage == "my-vehicle" {
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], "Assigned Vehicle Inspection")
+            b.element("p", [], "Vehicle ID: ${drv.assigned_vehicle_id ?? "None"}")
+            b.close("div")
+        } else if subpage == "my-trips" {
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], "Recent Historical Trips")
+            for t in store.dataset.historical_trips {
+                b.element("div", [], "${t.id}: ${t.start_location} -> ${t.end_location} (${t.distance_km} km)")
+            }
+            b.close("div")
+        } else if subpage == "shipments" {
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], "Assigned Manifests")
+            let cnt: i64 = 0
+            for s in store.dataset.shipments {
+                if cnt < 8 {
+                    b.element("div", [], "${s.id} — ${s.origin} -> ${s.destination} (${fleetx.core.shipment_status_label(s.status)})")
+                    cnt += 1
+                }
+            }
+            b.close("div")
+        } else if subpage == "navigation" {
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], "Corridor Navigation (Simulated)")
+            b.html(render_corridor_svg_map(store.dataset.routes.view_of(), store.dataset.vehicles.view_of(), 8))
+            b.close("div")
+        } else if subpage == "proof-of-delivery" {
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], "Digital Proof of Delivery")
+            b.element("p", [], "Capture receiver confirmation on active consignments.")
+            b.element("a", [("href", "/pod"), ("class", "btn btn-primary")], "Open POD Archive")
+            b.close("div")
+        } else if subpage == "incidents" {
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], "Roadside Incident Log")
+            for inc in store.dataset.incidents {
+                b.element("div", [], "${inc.id}: ${inc.title} (${fleetx.core.incident_status_label(inc.status)})")
+            }
+            b.close("div")
+        } else {
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], "Driver Profile")
+            b.element("div", [], "Phone: ${drv.phone}")
+            b.element("div", [], "Email: ${drv.email}")
+            b.element("div", [], "License: ${drv.license_number} (exp ${drv.license_expiry_date})")
+            b.close("div")
+        }
+    }
+}

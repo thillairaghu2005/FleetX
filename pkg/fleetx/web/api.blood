@@ -1,0 +1,147 @@
+namespace fleetx.web
+
+pub fn url_decode(raw: str) -> str {
+    let bytes: Vec<u8> = []
+    let i: u64 = 0
+    while i < raw.len() {
+        let b = raw.byte(i)
+        if b == '+' {
+            bytes.push(' ')
+            i += 1
+        } else if b == '%' && i + 2 < raw.len() {
+            let hex = raw[(i + 1)..(i + 3)]
+            let parsed: Option<u64> = try std.num.parse_u64_radix(hex, 16u8)
+            if parsed is .Some(val) {
+                bytes.push(val.to_u8())
+                i += 3
+            } else {
+                bytes.push(b)
+                i += 1
+            }
+        } else {
+            bytes.push(b)
+            i += 1
+        }
+    }
+    std.text.from_utf8(bytes) ?? raw.clone()
+}
+
+pub fn parse_kv_pairs(raw: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    if raw.trim().is_empty() {
+        return out
+    }
+    let parts = raw.split("&")
+    for p in parts {
+        if p.is_empty() {
+            continue
+        }
+        let eq_res = try p.find("=")
+        match eq_res {
+            .Ok(idx) => {
+                let k = url_decode(p[0..idx].clone())
+                let v = url_decode(p[(idx + 1)..p.len()].clone())
+                out.insert(move k, move v)
+            },
+            .Err(_) => {
+                let k = url_decode(p)
+                out.insert(move k, "")
+            },
+        }
+    }
+    out
+}
+
+pub fn redirect_response(location: str) -> http.Response {
+    http.Response.empty(303u16).with_header("Location", location)
+}
+
+pub fn export_csv_response(store: fleetx.data.FleetStore, entity: str) -> http.Response {
+    let body = ""
+    if entity == "vehicles.csv" || entity == "vehicles" {
+        let rows: Vec<Vec<str>> = []
+        for v in fleetx.data.active_vehicles(store) {
+            rows.push([
+                v.id.clone(),
+                v.registration_number.clone(),
+                fleetx.core.vehicle_type_label(v.vehicle_type),
+                v.manufacturer.clone(),
+                v.model.clone(),
+                fleetx.core.fuel_type_label(v.fuel_type),
+                "${v.capacity_kg}",
+                fleetx.core.vehicle_status_label(v.status),
+            ])
+        }
+        body = fleetx.core.encode_csv_rows(["ID", "Plate", "Type", "Manufacturer", "Model", "Fuel", "CapacityKg", "Status"], rows.view_of())
+    } else if entity == "shipments.csv" || entity == "shipments" {
+        let rows: Vec<Vec<str>> = []
+        for s in fleetx.data.active_shipments(store) {
+            rows.push([
+                s.id.clone(),
+                s.tracking_number.clone(),
+                s.customer_name.clone(),
+                s.origin.clone(),
+                s.destination.clone(),
+                "${s.weight_kg}",
+                "${s.value_inr}",
+                fleetx.core.shipment_status_label(s.status),
+            ])
+        }
+        body = fleetx.core.encode_csv_rows(["ID", "Tracking", "Customer", "Origin", "Destination", "WeightKg", "ValueInr", "Status"], rows.view_of())
+    } else if entity == "drivers.csv" || entity == "drivers" {
+        let rows: Vec<Vec<str>> = []
+        for d in store.dataset.drivers {
+            rows.push([
+                d.id.clone(),
+                d.name.clone(),
+                d.base_city.clone(),
+                d.license_number.clone(),
+                fleetx.core.format_fixed_2(d.rating),
+                fleetx.core.driver_status_label(d.status),
+            ])
+        }
+        body = fleetx.core.encode_csv_rows(["ID", "Name", "City", "License", "Rating", "Status"], rows.view_of())
+    } else if entity == "routes.csv" || entity == "routes" {
+        let rows: Vec<Vec<str>> = []
+        for r in store.dataset.routes {
+            rows.push([
+                r.id.clone(),
+                r.code.clone(),
+                r.origin.clone(),
+                r.destination.clone(),
+                "${r.total_distance_km}",
+                "${r.shipment_count}",
+                fleetx.core.route_status_label(r.status),
+            ])
+        }
+        body = fleetx.core.encode_csv_rows(["ID", "Code", "Origin", "Destination", "DistanceKm", "Shipments", "Status"], rows.view_of())
+    } else if entity == "maintenance.csv" || entity == "maintenance" {
+        let rows: Vec<Vec<str>> = []
+        for m in store.dataset.maintenance {
+            rows.push([
+                m.id.clone(),
+                m.vehicle_id.clone(),
+                fleetx.core.maintenance_type_label(m.maintenance_type),
+                "${m.cost_inr}",
+                fleetx.core.maintenance_status_label(m.status),
+            ])
+        }
+        body = fleetx.core.encode_csv_rows(["ID", "VehicleID", "Type", "CostInr", "Status"], rows.view_of())
+    } else if entity == "fuel.csv" || entity == "fuel" {
+        let rows: Vec<Vec<str>> = []
+        for f in store.dataset.fuel {
+            rows.push([
+                f.id.clone(),
+                f.registration_number.clone(),
+                fleetx.core.fuel_type_label(f.fuel_type),
+                "${f.quantity_litres}",
+                "${f.total_cost_inr}",
+                f.station.clone(),
+            ])
+        }
+        body = fleetx.core.encode_csv_rows(["ID", "Plate", "Fuel", "Litres", "CostInr", "Station"], rows.view_of())
+    } else {
+        return http.Response.error_json(404u16, "not_found", "Unknown export entity: $entity")
+    }
+    http.Response.text(200u16, move body).with_content_type("text/csv; charset=utf-8")
+}

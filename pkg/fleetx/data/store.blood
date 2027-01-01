@@ -1,0 +1,682 @@
+namespace fleetx.data
+
+@derive(Eq, Show, std.Json)
+pub struct RealtimeEvent {
+    pub event_id: str
+    pub event_type: str
+    pub entity_id: str
+    pub organization_id: str
+    pub timestamp: str
+    pub schema_version: str
+    pub simulated: bool
+    pub summary: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FleetDataset {
+    pub routes: Vec<fleetx.core.FleetRoute>
+    pub drivers: Vec<fleetx.core.Driver>
+    pub vehicles: Vec<fleetx.core.Vehicle>
+    pub shipments: Vec<fleetx.core.Shipment>
+    pub maintenance: Vec<fleetx.core.MaintenanceRecord>
+    pub fuel: Vec<fleetx.core.FuelTransaction>
+    pub notifications: Vec<fleetx.core.FleetNotification>
+    pub tracking_events: Vec<fleetx.core.TrackingEvent>
+    pub dispatches: Vec<fleetx.core.DispatchRecord>
+    pub proofs_of_delivery: Vec<fleetx.core.ProofOfDelivery>
+    pub geofence_zones: Vec<fleetx.core.GeofenceZone>
+    pub geofence_events: Vec<fleetx.core.GeofenceEvent>
+    pub incidents: Vec<fleetx.core.IncidentRecord>
+    pub fuel_anomalies: Vec<fleetx.core.FuelAnomaly>
+    pub fastag_transactions: Vec<fleetx.core.FastagTransaction>
+    pub warehouses: Vec<fleetx.core.WarehouseHub>
+    pub compliance_docs: Vec<fleetx.core.ComplianceDocument>
+    pub vendors: Vec<fleetx.core.VendorRecord>
+    pub complaints: Vec<fleetx.core.CustomerComplaint>
+    pub approvals: Vec<fleetx.core.ApprovalRequest>
+    pub audit_logs: Vec<fleetx.core.AuditLogEntry>
+    pub webhooks: Vec<fleetx.core.WebhookEndpoint>
+    pub historical_trips: Vec<fleetx.core.HistoricalTripRecord>
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FleetStore {
+    pub schema_version: i64
+    pub active_organization_id: str
+    pub active_role: fleetx.core.EnterpriseRole
+    pub active_driver_id: str
+    pub simulation_running: bool
+    pub simulation_ticks: i64
+    pub organizations: Vec<fleetx.core.Organization>
+    pub members_by_org: Map<str, Vec<fleetx.core.OrganizationMember>>
+    pub vehicles_by_org: Map<str, Vec<fleetx.core.Vehicle>>
+    pub shipments_by_org: Map<str, Vec<fleetx.core.Shipment>>
+    pub settings: fleetx.core.FleetSettings
+    pub dataset: FleetDataset
+    pub seen_event_ids: Vec<str>
+    pub recent_events: Vec<RealtimeEvent>
+}
+
+pub fn create_initial_dataset() -> FleetDataset {
+    let r2 = generate_routes()
+    let d2 = generate_drivers()
+    let (r3, d3, v3) = build_interconnected_core(move r2, move d2)
+    let shipments = generate_shipments(mut r3, mut v3, d3.view_of())
+    let (routes_final, vehicles_final, shipments_final) = link_shipments_into_core(move r3, move v3, move shipments)
+    let maintenance = generate_maintenance(vehicles_final.view_of())
+    let fuel = generate_fuel_transactions(vehicles_final.view_of(), d3.view_of())
+    let notifications = generate_notifications(shipments_final.view_of(), maintenance.view_of(), vehicles_final.view_of())
+    let tracking_events = generate_tracking_events(vehicles_final.view_of(), d3.view_of())
+    let dispatches = generate_dispatches(shipments_final.view_of(), vehicles_final.view_of(), d3.view_of())
+    let proofs_of_delivery = generate_pods(shipments_final.view_of())
+    let geofence_zones = generate_geofence_zones()
+    let geofence_events = generate_geofence_events(geofence_zones.view_of(), vehicles_final.view_of())
+    let incidents = generate_incidents(vehicles_final.view_of(), d3.view_of(), shipments_final.view_of(), routes_final.view_of())
+    let fuel_anomalies = generate_fuel_anomalies(fuel.view_of())
+    let fastag_transactions = generate_fastag_transactions(vehicles_final.view_of(), routes_final.view_of())
+    let warehouses = generate_warehouses(shipments_final.view_of())
+    let compliance_docs = generate_compliance_docs(vehicles_final.view_of(), d3.view_of(), shipments_final.view_of())
+    let vendors = generate_vendors()
+    let complaints = generate_complaints(shipments_final.view_of())
+    let approvals = generate_approvals(dispatches.view_of(), maintenance.view_of())
+    let audit_logs = generate_audit_logs()
+    let webhooks = generate_webhooks()
+    let historical_trips = generate_historical_trips(vehicles_final.view_of(), routes_final.view_of())
+
+    FleetDataset {
+        routes: move routes_final,
+        drivers: move d3,
+        vehicles: move vehicles_final,
+        shipments: move shipments_final,
+        maintenance: move maintenance,
+        fuel: move fuel,
+        notifications: move notifications,
+        tracking_events: move tracking_events,
+        dispatches: move dispatches,
+        proofs_of_delivery: move proofs_of_delivery,
+        geofence_zones: move geofence_zones,
+        geofence_events: move geofence_events,
+        incidents: move incidents,
+        fuel_anomalies: move fuel_anomalies,
+        fastag_transactions: move fastag_transactions,
+        warehouses: move warehouses,
+        compliance_docs: move compliance_docs,
+        vendors: move vendors,
+        complaints: move complaints,
+        approvals: move approvals,
+        audit_logs: move audit_logs,
+        webhooks: move webhooks,
+        historical_trips: move historical_trips,
+    }
+}
+
+priv fn build_interconnected_core(
+    move routes: Vec<fleetx.core.FleetRoute>,
+    move drivers: Vec<fleetx.core.Driver>,
+) -> (Vec<fleetx.core.FleetRoute>, Vec<fleetx.core.Driver>, Vec<fleetx.core.Vehicle>) {
+    let vehicles = generate_vehicles(mut routes, mut drivers)
+    // Note: generate_vehicles mutates its local copies if passed by value/mut; let's bind driver/route links directly!
+    for i in 0..vehicles.len() {
+        let vid = vehicles[i].id.clone()
+        if vehicles[i].assigned_driver_id is .Some(did) {
+            for di in 0..drivers.len() {
+                if drivers[di].id == did {
+                    drivers[di].assigned_vehicle_id = .Some(vid.clone())
+                    break
+                }
+            }
+        }
+        if vehicles[i].current_route_id is .Some(rid) {
+            if vehicles[i].status == .InTransit || vehicles[i].status == .Idle || vehicles[i].status == .Available {
+                for ri in 0..routes.len() {
+                    if routes[ri].id == rid {
+                        routes[ri].assigned_vehicle_ids.push(vid.clone())
+                        if vehicles[i].assigned_driver_id is .Some(did) {
+                            if !routes[ri].assigned_driver_ids.contains(did) {
+                                routes[ri].assigned_driver_ids.push(did.clone())
+                            }
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+    (move routes, move drivers, move vehicles)
+}
+
+priv fn link_shipments_into_core(
+    move routes: Vec<fleetx.core.FleetRoute>,
+    move vehicles: Vec<fleetx.core.Vehicle>,
+    move shipments: Vec<fleetx.core.Shipment>,
+) -> (Vec<fleetx.core.FleetRoute>, Vec<fleetx.core.Vehicle>, Vec<fleetx.core.Shipment>) {
+    for s in shipments {
+        for ri in 0..routes.len() {
+            if routes[ri].id == s.route_id {
+                routes[ri].shipment_count += 1
+                break
+            }
+        }
+        if s.status == .InTransit {
+            if s.assigned_vehicle_id is .Some(vid) {
+                for vi in 0..vehicles.len() {
+                    if vehicles[vi].id == vid && vehicles[vi].current_shipment_id is .None {
+                        vehicles[vi].current_shipment_id = .Some(s.id.clone())
+                        break
+                    }
+                }
+            }
+        }
+    }
+    (move routes, move vehicles, move shipments)
+}
+
+pub fn create_initial_store() -> FleetStore {
+    let dataset = create_initial_dataset()
+    let organizations = create_initial_organizations()
+    let members_by_org = create_initial_members_by_org()
+
+    let vehicles_by_org: Map<str, Vec<fleetx.core.Vehicle>> = Map.new()
+    let shipments_by_org: Map<str, Vec<fleetx.core.Shipment>> = Map.new()
+
+    let demo_vehs = dataset.vehicles.clone()
+    let demo_shps = dataset.shipments.clone()
+    vehicles_by_org.insert(PRIMARY_ORGANIZATION_ID.clone(), move demo_vehs)
+    shipments_by_org.insert(PRIMARY_ORGANIZATION_ID.clone(), move demo_shps)
+
+    let chn_vehicles = generate_scoped_org_vehicles(
+        "ORG-CHN-EXP", "CHN", "TN-07", 25,
+        dataset.routes.view_of(), dataset.drivers.view_of(), 18,
+    )
+    let chn_shipments = generate_scoped_org_shipments(
+        "ORG-CHN-EXP", "CHN", 2027100000, 80,
+        dataset.routes.view_of(), chn_vehicles.view_of(),
+    )
+    vehicles_by_org.insert("ORG-CHN-EXP", move chn_vehicles)
+    shipments_by_org.insert("ORG-CHN-EXP", move chn_shipments)
+
+    let sth_vehicles = generate_scoped_org_vehicles(
+        "ORG-SOUTH-CRG", "STH", "KA-01", 40,
+        dataset.routes.view_of(), dataset.drivers.view_of(), 30,
+    )
+    let sth_shipments = generate_scoped_org_shipments(
+        "ORG-SOUTH-CRG", "STH", 2027200000, 120,
+        dataset.routes.view_of(), sth_vehicles.view_of(),
+    )
+    vehicles_by_org.insert("ORG-SOUTH-CRG", move sth_vehicles)
+    shipments_by_org.insert("ORG-SOUTH-CRG", move sth_shipments)
+
+    FleetStore {
+        schema_version: 3,
+        active_organization_id: PRIMARY_ORGANIZATION_ID,
+        active_role: .OrganizationAdministrator,
+        active_driver_id: "DRV-001",
+        simulation_running: true,
+        simulation_ticks: 0,
+        organizations: move organizations,
+        members_by_org: move members_by_org,
+        vehicles_by_org: move vehicles_by_org,
+        shipments_by_org: move shipments_by_org,
+        settings: default_settings(),
+        dataset: move dataset,
+        seen_event_ids: [],
+        recent_events: [],
+    }
+}
+
+pub fn active_vehicles(store: FleetStore) -> Vec<fleetx.core.Vehicle> {
+    store.vehicles_by_org.get(store.active_organization_id) ?? store.dataset.vehicles.clone()
+}
+
+pub fn active_shipments(store: FleetStore) -> Vec<fleetx.core.Shipment> {
+    store.shipments_by_org.get(store.active_organization_id) ?? store.dataset.shipments.clone()
+}
+
+pub fn active_organization(store: FleetStore) -> fleetx.core.Organization {
+    for org in store.organizations {
+        if org.id == store.active_organization_id {
+            return org.clone()
+        }
+    }
+    store.organizations[0].clone()
+}
+
+pub fn active_members(store: FleetStore) -> Vec<fleetx.core.OrganizationMember> {
+    store.members_by_org.get(store.active_organization_id) ?? []
+}
+
+pub fn switch_organization(mut store: FleetStore, org_id: str) -> Result<(), str> {
+    for org in store.organizations {
+        if org.id == org_id && org.status == .Active {
+            store.active_organization_id = org.id.clone()
+            return .Ok(())
+        }
+    }
+    .Err("Organization '$org_id' not found or archived")
+}
+
+pub struct CreateOrganizationInput {
+    pub name: str
+    pub slug: str
+    pub industry: str
+    pub city: str
+    pub state: str
+    pub email: str
+    pub phone: str
+}
+
+pub fn create_organization(
+    mut store: FleetStore,
+    input: CreateOrganizationInput,
+) -> Result<fleetx.core.Organization, str> {
+    let trimmed_name = input.name.trim()
+    if trimmed_name.len() < 2 {
+        return .Err("Organization name must be at least 2 characters")
+    }
+    let slug = if input.slug.trim().is_empty() {
+        fleetx.core.slugify_name(trimmed_name)
+    } else {
+        fleetx.core.to_ascii_lower(input.slug.trim())
+    }
+    if !fleetx.core.is_valid_slug(slug) {
+        return .Err("Slug must contain lowercase letters, numbers, and hyphens only")
+    }
+    if !fleetx.core.is_valid_email(input.email) {
+        return .Err("Enter a valid organization email")
+    }
+    for existing in store.organizations {
+        if existing.slug == slug {
+            return .Err("Organization slug '$slug' already exists")
+        }
+    }
+
+    let id = "ORG-${fleetx.core.pad3((store.organizations.len() + 1).to_i64())}"
+    let org = fleetx.core.Organization {
+        id: id.clone(),
+        name: trimmed_name.clone(),
+        slug: move slug,
+        description: "Managed FleetX tenant workspace for $trimmed_name.",
+        industry: if input.industry.trim().is_empty() { "Logistics Provider" } else { input.industry.trim().clone() },
+        email: input.email.trim().clone(),
+        phone: if input.phone.trim().is_empty() { "+91 44 4000 1200" } else { input.phone.trim().clone() },
+        website: "https://fleetx.example.in",
+        address: "Logistics Park Phase I",
+        city: if input.city.trim().is_empty() { "Chennai" } else { input.city.trim().clone() },
+        state: if input.state.trim().is_empty() { "Tamil Nadu" } else { input.state.trim().clone() },
+        country: "India",
+        logo: "/branding/fleetx-mark.svg",
+        status: .Active,
+        created_at: fleetx.core.DEMO_NOW_ISO,
+        updated_at: fleetx.core.DEMO_NOW_ISO,
+        driver_count_hint: 0,
+    }
+    store.organizations.push(org.clone())
+    store.vehicles_by_org.insert(id.clone(), [])
+    store.shipments_by_org.insert(id.clone(), [])
+    store.members_by_org.insert(id.clone(), [
+        fleetx.core.OrganizationMember {
+            id: "MEM-${store.organizations.len()}-01",
+            organization_id: id.clone(),
+            name: "Workspace Admin",
+            email: input.email.trim().clone(),
+            role: .OrganizationAdministrator,
+            membership_status: .Active,
+            joined_at: fleetx.core.DEMO_NOW_ISO,
+        },
+    ])
+    store.active_organization_id = id
+    .Ok(move org)
+}
+
+pub fn create_vehicle_in_active_org(
+    mut store: FleetStore,
+    plate_raw: str,
+    vtype: fleetx.core.VehicleType,
+    manufacturer: str,
+    model: str,
+    fuel_type: fleetx.core.FuelType,
+    capacity_kg: i64,
+    route_id: str,
+) -> Result<fleetx.core.Vehicle, str> {
+    let plate = fleetx.core.to_ascii_upper(plate_raw.trim())
+    if !fleetx.core.is_valid_vehicle_plate(plate) {
+        return .Err("Use format XX-00-XX-0000 (e.g. TN-01-AB-1234)")
+    }
+    if capacity_kg < 200 || capacity_kg > 60000 {
+        return .Err("Capacity must be between 200 and 60,000 kg")
+    }
+    let org_id = store.active_organization_id.clone()
+    let list = active_vehicles(store)
+    for v in list {
+        if fleetx.core.to_ascii_upper(v.registration_number) == plate {
+            return .Err("Registration $plate already exists in this organization")
+        }
+    }
+    let next_num = (list.len() + 1).to_i64()
+    let id = if org_id == PRIMARY_ORGANIZATION_ID {
+        "VH-${fleetx.core.pad3(next_num)}"
+    } else {
+        "$org_id-VH-${fleetx.core.pad3(next_num)}"
+    }
+    let origin_coords = fleetx.core.LatLng { lat: 13.0827, lng: 80.2707 }
+    let origin_name = "Chennai Hub"
+    for r in store.dataset.routes {
+        if r.id == route_id && r.waypoints.len() > 0 {
+            origin_coords = r.waypoints[0]
+            origin_name = "${r.origin} Hub"
+            break
+        }
+    }
+
+    let veh = fleetx.core.Vehicle {
+        id: id.clone(),
+        organization_id: org_id.clone(),
+        vehicle_number: id.clone(),
+        registration_number: move plate,
+        vehicle_type: vtype,
+        manufacturer: if manufacturer.trim().is_empty() { "Tata Motors" } else { manufacturer.trim().clone() },
+        model: if model.trim().is_empty() { "LPT 1618" } else { model.trim().clone() },
+        year: 2025,
+        fuel_type,
+        capacity_kg,
+        assigned_driver_id: .None,
+        current_route_id: .Some(route_id.clone()),
+        current_shipment_id: .None,
+        current_location_name: move origin_name,
+        coordinates: origin_coords,
+        heading: 0,
+        speed_kmh: 0,
+        route_progress: 0.0,
+        status: .Available,
+        fuel_level_pct: 88,
+        mileage_km: 1200,
+        avg_efficiency_km_per_l: 6.4,
+        last_service_date: fleetx.core.DEMO_NOW_ISO,
+        next_service_date: fleetx.core.days_ago_iso(-90, 0),
+        eta_iso: .None,
+        last_updated_iso: fleetx.core.DEMO_NOW_ISO,
+        created_at: fleetx.core.DEMO_NOW_ISO,
+        updated_at: fleetx.core.DEMO_NOW_ISO,
+        created_by: "Operator",
+        updated_by: "Operator",
+        archived_at: .None,
+    }
+
+    let next_list: Vec<fleetx.core.Vehicle> = [veh.clone()]
+    for item in list {
+        next_list.push(item.clone())
+    }
+    store.vehicles_by_org.insert(org_id.clone(), move next_list)
+    if org_id == PRIMARY_ORGANIZATION_ID {
+        store.dataset.vehicles = store.vehicles_by_org.get(PRIMARY_ORGANIZATION_ID) ?? store.dataset.vehicles.clone()
+    }
+    .Ok(move veh)
+}
+
+pub fn archive_vehicle_in_active_org(mut store: FleetStore, vehicle_id: str, archive: bool) -> bool {
+    let org_id = store.active_organization_id.clone()
+    let list = active_vehicles(store)
+    let found = false
+    for i in 0..list.len() {
+        if list[i].id == vehicle_id {
+            found = true
+            list[i].archived_at = if archive { .Some(fleetx.core.DEMO_NOW_ISO) } else { .None }
+            list[i].status = if archive { .Offline } else if list[i].status == .Offline { .Available } else { list[i].status }
+            list[i].updated_at = fleetx.core.DEMO_NOW_ISO
+            break
+        }
+    }
+    if found {
+        store.vehicles_by_org.insert(org_id.clone(), move list)
+        if org_id == PRIMARY_ORGANIZATION_ID {
+            store.dataset.vehicles = store.vehicles_by_org.get(PRIMARY_ORGANIZATION_ID) ?? store.dataset.vehicles.clone()
+        }
+    }
+    found
+}
+
+pub fn create_shipment_in_active_org(
+    mut store: FleetStore,
+    customer_name: str,
+    customer_contact: str,
+    route_id: str,
+    vehicle_id: Option<str>,
+    weight_kg: i64,
+    value_inr: i64,
+    shipment_type: fleetx.core.ShipmentType,
+    priority: fleetx.core.ShipmentPriority,
+) -> Result<fleetx.core.Shipment, str> {
+    if customer_name.trim().len() < 2 {
+        return .Err("Customer name must be at least 2 characters")
+    }
+    if weight_kg <= 0 || weight_kg > 50000 {
+        return .Err("Weight must be between 1 and 50,000 kg")
+    }
+    if value_inr <= 0 {
+        return .Err("Cargo value must be positive")
+    }
+    let org_id = store.active_organization_id.clone()
+    let org_vehicles = active_vehicles(store)
+    let org_shipments = active_shipments(store)
+
+    let assigned_driver: Option<str> = .None
+    if vehicle_id is .Some(vid) {
+        let matched = false
+        for v in org_vehicles {
+            if v.id == vid {
+                matched = true
+                if v.archived_at is .Some(_) {
+                    return .Err("Archived vehicle ${v.registration_number} cannot be assigned")
+                }
+                if v.status == .Maintenance || v.status == .Offline {
+                    return .Err("Vehicle ${v.registration_number} is currently unavailable")
+                }
+                if weight_kg > v.capacity_kg {
+                    return .Err("Cargo weight ($weight_kg kg) exceeds ${v.registration_number} capacity (${v.capacity_kg} kg)")
+                }
+                assigned_driver = v.assigned_driver_id.clone()
+                break
+            }
+        }
+        if !matched {
+            return .Err("Vehicle $vid does not belong to active organization $org_id")
+        }
+    }
+
+    let origin = "Chennai"
+    let destination = "Bengaluru"
+    for r in store.dataset.routes {
+        if r.id == route_id {
+            origin = r.origin.clone()
+            destination = r.destination.clone()
+            break
+        }
+    }
+
+    let seq = 1001 + org_shipments.len().to_i64()
+    let id = if org_id == PRIMARY_ORGANIZATION_ID { "SHP-$seq" } else { "$org_id-SHP-$seq" }
+    let tracking = "FX${2026000000 + seq}"
+    let init_status: fleetx.core.ShipmentStatus = if vehicle_id is .Some(_) { .Confirmed } else { .Pending }
+
+    let shp = fleetx.core.Shipment {
+        id: id.clone(),
+        organization_id: org_id.clone(),
+        shipment_number: id.clone(),
+        tracking_number: move tracking,
+        origin: origin.clone(),
+        destination: move destination,
+        customer_name: customer_name.trim().clone(),
+        customer_contact: if customer_contact.trim().is_empty() { "+91 98401 12345" } else { customer_contact.trim().clone() },
+        assigned_vehicle_id: vehicle_id.clone(),
+        assigned_driver_id: move assigned_driver,
+        route_id: route_id.clone(),
+        weight_kg,
+        shipment_type,
+        priority,
+        value_inr,
+        created_date: fleetx.core.DEMO_NOW_ISO,
+        expected_delivery_date: fleetx.core.days_ago_iso(-2, 0),
+        actual_delivery_date: .None,
+        status: init_status,
+        on_time: .None,
+        delivery_notes: "Shipment order created.",
+        timeline: [
+            fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV1",
+                previous_status: .None,
+                status: init_status,
+                location: "$origin Dispatch Hub",
+                timestamp_iso: fleetx.core.DEMO_NOW_ISO,
+                actor: "Operations Desk",
+                note: "Shipment order created.",
+            },
+        ],
+        created_at: fleetx.core.DEMO_NOW_ISO,
+        updated_at: fleetx.core.DEMO_NOW_ISO,
+        created_by: "Operator",
+        updated_by: "Operator",
+        archived_at: .None,
+    }
+
+    let next_list: Vec<fleetx.core.Shipment> = [shp.clone()]
+    for item in org_shipments {
+        next_list.push(item.clone())
+    }
+    store.shipments_by_org.insert(org_id.clone(), move next_list)
+    if org_id == PRIMARY_ORGANIZATION_ID {
+        store.dataset.shipments = store.shipments_by_org.get(PRIMARY_ORGANIZATION_ID) ?? store.dataset.shipments.clone()
+    }
+    .Ok(move shp)
+}
+
+pub fn transition_shipment_in_active_org(
+    mut store: FleetStore,
+    shipment_id: str,
+    next_status: fleetx.core.ShipmentStatus,
+    note: str,
+) -> Result<fleetx.core.Shipment, str> {
+    let org_id = store.active_organization_id.clone()
+    let list = active_shipments(store)
+    for i in 0..list.len() {
+        if list[i].id == shipment_id {
+            let cur = list[i].status
+            if !fleetx.core.is_valid_shipment_transition(cur, next_status) {
+                return .Err("Invalid transition: ${fleetx.core.shipment_status_label(cur)} -> ${fleetx.core.shipment_status_label(next_status)}")
+            }
+            if cur == next_status {
+                return .Ok(list[i].clone())
+            }
+            list[i].status = next_status
+            list[i].updated_at = fleetx.core.DEMO_NOW_ISO
+            list[i].updated_by = "Operations Desk"
+            if next_status == .Delivered {
+                list[i].actual_delivery_date = .Some(fleetx.core.DEMO_NOW_ISO)
+                list[i].on_time = .Some(true)
+            } else if next_status == .Delayed {
+                list[i].on_time = .Some(false)
+            }
+            let ev_num = list[i].timeline.len() + 1
+            let loc = if next_status == .Delivered { list[i].destination.clone() } else { list[i].origin.clone() }
+            let ev_note = if note.trim().is_empty() {
+                "Status updated to ${fleetx.core.shipment_status_label(next_status)}."
+            } else {
+                note.trim().clone()
+            }
+            list[i].timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "${list[i].id}-EV$ev_num",
+                previous_status: .Some(cur),
+                status: next_status,
+                location: move loc,
+                timestamp_iso: fleetx.core.DEMO_NOW_ISO,
+                actor: "Operations Desk",
+                note: move ev_note,
+            })
+            let updated = list[i].clone()
+            store.shipments_by_org.insert(org_id.clone(), move list)
+            if org_id == PRIMARY_ORGANIZATION_ID {
+                store.dataset.shipments = store.shipments_by_org.get(PRIMARY_ORGANIZATION_ID) ?? store.dataset.shipments.clone()
+            }
+            return .Ok(move updated)
+        }
+    }
+    .Err("Shipment $shipment_id not found in active organization")
+}
+
+pub fn publish_event(mut store: FleetStore, event: RealtimeEvent) -> bool {
+    if event.event_id.is_empty() || event.event_type.is_empty() || event.entity_id.is_empty() {
+        return false
+    }
+    if store.seen_event_ids.contains(event.event_id) {
+        return false
+    }
+    store.seen_event_ids.push(event.event_id.clone())
+    let next_recent: Vec<RealtimeEvent> = [event.clone()]
+    for i in 0..store.recent_events.len() {
+        if i < 24 {
+            next_recent.push(store.recent_events[i].clone())
+        }
+    }
+    store.recent_events = move next_recent
+    true
+}
+
+pub fn tick_simulation(mut store: FleetStore) -> i64 {
+    if !store.simulation_running {
+        return 0
+    }
+    store.simulation_ticks += 1
+    let moved: i64 = 0
+    let route_map: Map<str, fleetx.core.FleetRoute> = Map.new()
+    for r in store.dataset.routes {
+        route_map.insert(r.id.clone(), r.clone())
+    }
+    let org_id = store.active_organization_id.clone()
+    let list = active_vehicles(store)
+    for i in 0..list.len() {
+        if list[i].status == .InTransit {
+            let next_prog = list[i].route_progress + 0.02
+            if next_prog > 0.96 {
+                next_prog = 0.08
+            }
+            list[i].route_progress = fleetx.core.round_2_decimals(next_prog)
+            if list[i].current_route_id is .Some(rid) {
+                if route_map.get_view(rid) is .Some(r) {
+                    let sampled = fleetx.core.sample_along_waypoints(r.waypoints.view_of(), list[i].route_progress)
+                    list[i].coordinates = sampled.coordinates
+                    list[i].heading = sampled.heading
+                }
+            }
+            list[i].mileage_km += 3
+            moved += 1
+        }
+    }
+    store.vehicles_by_org.insert(org_id.clone(), move list)
+    if org_id == PRIMARY_ORGANIZATION_ID {
+        store.dataset.vehicles = store.vehicles_by_org.get(PRIMARY_ORGANIZATION_ID) ?? store.dataset.vehicles.clone()
+    }
+    let _ = publish_event(mut store, RealtimeEvent {
+        event_id: "SIM-TICK-${store.simulation_ticks}",
+        event_type: "fleet.simulation.tick",
+        entity_id: org_id,
+        organization_id: store.active_organization_id.clone(),
+        timestamp: fleetx.core.DEMO_NOW_ISO,
+        schema_version: "1.0",
+        simulated: true,
+        summary: "Simulated Demo Tracking advanced $moved in-transit vehicles.",
+    })
+    moved
+}
+
+pub fn export_snapshot_json(store: FleetStore) -> str {
+    std.json.encode(store)
+}
+
+pub fn import_snapshot_json(raw: str) -> Result<FleetStore, str> {
+    let decoded = std.json.decode<FleetStore>(raw) catch {
+        std.json.Bad { .. } => return .Err("Invalid FleetX snapshot JSON")
+    }
+    if decoded.organizations.is_empty() {
+        return .Err("Snapshot contains no organizations")
+    }
+    .Ok(move decoded)
+}

@@ -1,0 +1,244 @@
+namespace fleetx.intel
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum RiskLevel {
+    Low,
+    Moderate,
+    High,
+    Critical,
+}
+
+pub fn risk_level_label(r: RiskLevel) -> str {
+    match r {
+        .Low => "Low",
+        .Moderate => "Moderate",
+        .High => "High",
+        .Critical => "Critical",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct VehicleHealthPrediction {
+    pub vehicle_id: str
+    pub registration_number: str
+    pub model: str
+    pub engine_health: i64
+    pub battery_health: i64
+    pub tyre_health: i64
+    pub oil_health: i64
+    pub overall_health: i64
+    pub risk_score: i64
+    pub risk_level: RiskLevel
+    pub predicted_service: fleetx.core.MaintenanceType
+    pub estimated_cost_inr: i64
+    pub due_in_days: i64
+    pub factors: Vec<str>
+}
+
+pub fn compute_predictive_health(
+    vehicles: [fleetx.core.Vehicle],
+    maintenance: [fleetx.core.MaintenanceRecord],
+) -> Vec<VehicleHealthPrediction> {
+    let overdue_set: Set<str> = Set.new()
+    for m in maintenance {
+        if m.status == .Overdue {
+            let _ = overdue_set.insert(m.vehicle_id.clone())
+        }
+    }
+
+    let out: Vec<VehicleHealthPrediction> = []
+    for idx in 0..vehicles.len() {
+        let i = idx.to_i64()
+        let v = vehicles[idx]
+        let has_overdue = overdue_set.contains(v.id)
+        let in_shop = v.status == .Maintenance
+        let age_years = if 2026 - v.year > 1 { 2026 - v.year } else { 1 }
+        let raw_km = std.f64.round(v.mileage_km.to_f64() / 6500.0).to_i64()
+        let km_factor = if raw_km < 35 { raw_km } else { 35 }
+
+        let eng_raw = 98 - km_factor - age_years * 2 - (if has_overdue { 14 } else { 0 }) - (i % 7)
+        let engine_health = std.num.clamp(eng_raw, 34, 99)
+
+        let bat_raw = 96 - age_years * 4 - (if v.fuel_type == .Electric { 4 } else { 0 }) - (if in_shop { 12 } else { 0 }) - ((i * 3) % 9)
+        let battery_health = std.num.clamp(bat_raw, 38, 99)
+
+        let tyre_raw = 95 - std.f64.round(km_factor.to_f64() * 1.15).to_i64() - ((i * 5) % 11)
+        let tyre_health = std.num.clamp(tyre_raw, 30, 98)
+
+        let oil_raw = 94 - (if has_overdue { 26 } else { 0 }) - ((i * 7) % 18)
+        let oil_health = std.num.clamp(oil_raw, 28, 99)
+
+        let overall_health = std.f64.round(
+            engine_health.to_f64() * 0.34 +
+            battery_health.to_f64() * 0.20 +
+            tyre_health.to_f64() * 0.24 +
+            oil_health.to_f64() * 0.22
+        ).to_i64()
+        let risk_score = std.num.clamp(100 - overall_health + (if has_overdue { 12 } else { 0 }), 2, 98)
+        let risk_level: RiskLevel = if risk_score >= 65 {
+            .Critical
+        } else if risk_score >= 46 {
+            .High
+        } else if risk_score >= 26 {
+            .Moderate
+        } else {
+            .Low
+        }
+
+        let lowest_score = engine_health
+        let pred_service: fleetx.core.MaintenanceType = .EngineService
+        let base_cost: i64 = 28500
+        let reason = "Engine score at $engine_health% with ${fleetx.core.format_indian_int(v.mileage_km)} km odometer"
+
+        if battery_health < lowest_score {
+            lowest_score = battery_health
+            pred_service = .BatteryReplacement
+            base_cost = 14800
+            reason = "Battery pack health declined to $battery_health% (${v.year} model)"
+        }
+        if tyre_health < lowest_score {
+            lowest_score = tyre_health
+            pred_service = .TyreReplacement
+            base_cost = 32000
+            reason = "Tread wear index projected at $tyre_health%"
+        }
+        if oil_health < lowest_score {
+            pred_service = .OilChange
+            base_cost = 5400
+            reason = "Oil degradation score $oil_health%"
+        }
+
+        let factors: Vec<str> = [move reason]
+        if has_overdue {
+            factors.push("Vehicle has an overdue maintenance work order")
+        }
+        if v.avg_efficiency_km_per_l < 5.0 && v.vehicle_type != .Heavy {
+            factors.push("Fuel efficiency below class norm (${fleetx.core.format_fixed_1(v.avg_efficiency_km_per_l)} km/L)")
+        }
+        if in_shop {
+            factors.push("Currently flagged in Maintenance status")
+        }
+
+        let due_in_days: i64 = if risk_score >= 65 { 3 } else if risk_score >= 46 { 9 } else if risk_score >= 26 { 24 } else { 58 }
+        out.push(VehicleHealthPrediction {
+            vehicle_id: v.id.clone(),
+            registration_number: v.registration_number.clone(),
+            model: "${v.manufacturer} ${v.model}",
+            engine_health,
+            battery_health,
+            tyre_health,
+            oil_health,
+            overall_health,
+            risk_score,
+            risk_level,
+            predicted_service: pred_service,
+            estimated_cost_inr: base_cost + (if v.vehicle_type == .Heavy { 8000 } else { 0 }),
+            due_in_days,
+            factors: move factors,
+        })
+    }
+    out
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum RiskTier {
+    Low,
+    Elevated,
+    High,
+}
+
+pub fn risk_tier_label(t: RiskTier) -> str {
+    match t {
+        .Low => "Low",
+        .Elevated => "Elevated",
+        .High => "High",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ShipmentDelayPrediction {
+    pub shipment_id: str
+    pub delay_probability_pct: i64
+    pub risk_tier: RiskTier
+    pub predicted_window: str
+    pub risk_factors: Vec<str>
+}
+
+pub fn compute_shipment_risk(
+    shipments: [fleetx.core.Shipment],
+    routes: [fleetx.core.FleetRoute],
+    vehicles: [fleetx.core.Vehicle],
+) -> Vec<ShipmentDelayPrediction> {
+    let route_map: Map<str, fleetx.core.FleetRoute> = Map.new()
+    for r in routes {
+        route_map.insert(r.id.clone(), r.clone())
+    }
+    let vehicle_map: Map<str, fleetx.core.Vehicle> = Map.new()
+    for v in vehicles {
+        vehicle_map.insert(v.id.clone(), v.clone())
+    }
+
+    let out: Vec<ShipmentDelayPrediction> = []
+    for s in shipments {
+        if out.len() >= 80 {
+            break
+        }
+        if s.status == .Delivered || s.status == .Cancelled {
+            continue
+        }
+        let prob: i64 = 12
+        let factors: Vec<str> = []
+
+        if s.status == .Delayed {
+            prob += 68
+            factors.push("Shipment already flagged as Delayed")
+        }
+        if route_map.get_view(s.route_id) is .Some(r) {
+            if r.status == .Delayed {
+                prob += 22
+                factors.push("Corridor ${r.code} experiencing disruption")
+            }
+            if r.on_time_rate_pct < 88.0 {
+                prob += 14
+                factors.push("Historical corridor SLA ${fleetx.core.format_fixed_1(r.on_time_rate_pct)}%")
+            }
+        }
+        if s.assigned_vehicle_id is .Some(vid) {
+            if vehicle_map.get_view(vid) is .Some(v) {
+                if v.fuel_level_pct < 30 {
+                    prob += 12
+                    factors.push("Assigned vehicle fuel low (${v.fuel_level_pct}%)")
+                }
+            }
+        } else {
+            prob += 18
+            factors.push("No vehicle allocated yet")
+        }
+        if s.weight_kg > 9000 {
+            prob += 8
+            factors.push("Heavy axle load speed cap")
+        }
+        if factors.is_empty() {
+            factors.push("Corridor operating within nominal transit parameters")
+        }
+
+        let clamped = if prob < 96 { prob } else { 96 }
+        let tier: RiskTier = if clamped >= 60 { .High } else if clamped >= 32 { .Elevated } else { .Low }
+        let buffer_hrs: i64 = if clamped >= 60 { 5 } else if clamped >= 32 { 2 } else { 0 }
+        let date_label = fleetx.core.format_date_short(s.expected_delivery_date)
+        let window_label = if buffer_hrs > 0 {
+            "$date_label (+${buffer_hrs}h projected)"
+        } else {
+            "$date_label (On schedule)"
+        }
+
+        out.push(ShipmentDelayPrediction {
+            shipment_id: s.id.clone(),
+            delay_probability_pct: clamped,
+            risk_tier: tier,
+            predicted_window: move window_label,
+            risk_factors: move factors,
+        })
+    }
+    out
+}

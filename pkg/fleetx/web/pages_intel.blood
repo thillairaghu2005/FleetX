@@ -1,0 +1,639 @@
+namespace fleetx.web
+
+pub fn render_incidents_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Incidents", "/incidents") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Incident Management (${store.dataset.incidents.len()})")
+        b.element("p", [("class", "page-subtitle")], "Operational disruptions, roadside breakdowns, and audit trails.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Title")
+        b.element("th", [], "Category")
+        b.element("th", [], "Severity")
+        b.element("th", [], "Status")
+        b.element("th", [], "Owner")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for inc in store.dataset.incidents {
+            let sev = fleetx.core.incident_severity_label(inc.severity)
+            let st = fleetx.core.incident_status_label(inc.status)
+            b.open("tr", [])
+            b.element("td", [], inc.id)
+            b.element("td", [], inc.title)
+            b.element("td", [], fleetx.core.incident_category_label(inc.category))
+            b.open("td", [])
+            badge(mut b, sev, status_tone(sev))
+            b.close("td")
+            b.open("td", [])
+            badge(mut b, st, status_tone(st))
+            b.close("td")
+            b.element("td", [], inc.assigned_to)
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_geofencing_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Geofencing", "/geofencing") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Geofencing & Location Intelligence")
+        b.element("p", [("class", "page-subtitle")], "${store.dataset.geofence_zones.len()} configured zones and ${store.dataset.geofence_events.len()} recent events.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-2")])
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Geofence Zones")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Zone")
+        b.element("th", [], "Type")
+        b.element("th", [("class", "num")], "Radius")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for z in store.dataset.geofence_zones {
+            b.open("tr", [])
+            b.element("td", [], z.id)
+            b.element("td", [], z.name)
+            b.element("td", [], fleetx.core.geofence_zone_type_label(z.zone_type))
+            b.element("td", [("class", "num")], "${z.radius_km} km")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Recent Zone Events")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "Vehicle")
+        b.element("th", [], "Zone")
+        b.element("th", [], "Event")
+        b.element("th", [("class", "num")], "Dwell")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for ev in store.dataset.geofence_events {
+            b.open("tr", [])
+            b.element("td", [], ev.registration_number)
+            b.element("td", [], ev.zone_name)
+            b.element("td", [], fleetx.core.geofence_event_type_label(ev.event_type))
+            b.element("td", [("class", "num")], "${ev.dwell_minutes}m")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_compliance_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Compliance & FASTag", "/compliance") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Compliance & FASTag Ledger")
+        b.element("p", [("class", "page-subtitle")], "${store.dataset.compliance_docs.len()} regulatory documents and ${store.dataset.fastag_transactions.len()} FASTag toll records.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Compliance Documents")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Entity")
+        b.element("th", [], "Document Type")
+        b.element("th", [], "Number")
+        b.element("th", [], "Expiry")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for doc in store.dataset.compliance_docs {
+            let st = fleetx.core.compliance_status_label(doc.verification_status)
+            b.open("tr", [])
+            b.element("td", [], doc.id)
+            b.element("td", [], doc.entity_label)
+            b.element("td", [], fleetx.core.compliance_doc_type_label(doc.doc_type))
+            b.element("td", [], doc.document_number)
+            b.element("td", [], doc.expiry_date)
+            b.open("td", [])
+            badge(mut b, st, status_tone(st))
+            b.close("td")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_financials_page(store: fleetx.data.FleetStore) -> html.Html {
+    let fin = fleetx.intel.compute_financial_intelligence(
+        fleetx.data.active_vehicles(store).view_of(),
+        fleetx.data.active_shipments(store).view_of(),
+        store.dataset.fuel.view_of(),
+        store.dataset.maintenance.view_of(),
+        store.dataset.fastag_transactions.view_of(),
+    )
+    render_app_shell(store, "Financials", "/financials") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Fleet Financial Intelligence")
+        b.element("p", [("class", "page-subtitle")], "6-month operating revenue, expense breakdown, and unit profitability in INR.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-4")])
+        kpi_tile(mut b, "Total Revenue", fleetx.core.format_inr_compact(fin.total_revenue_inr.to_f64()), "${fleetx.core.format_inr_compact(fin.revenue_per_vehicle_inr)} / vehicle")
+        kpi_tile(mut b, "Operating Expense", fleetx.core.format_inr_compact(fin.total_operating_expense_inr.to_f64()), "Cost/km ₹${fleetx.core.format_fixed_2(fin.cost_per_km_inr)}")
+        kpi_tile(mut b, "Net Margin", fleetx.core.format_inr_compact(fin.net_margin_inr.to_f64()), fleetx.core.format_pct(fin.margin_pct))
+        kpi_tile(mut b, "Fuel + Maintenance", fleetx.core.format_inr_compact((fin.total_fuel_expense_inr + fin.total_maintenance_expense_inr).to_f64()), "Tolls ${fleetx.core.format_inr_compact(fin.total_toll_expense_inr.to_f64())}")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Monthly Revenue vs Expense")
+        b.html(render_monthly_finance_svg(fin.monthly_margins.view_of()))
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Vehicle Profitability (Top 20)")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "Plate")
+        b.element("th", [], "Model")
+        b.element("th", [("class", "num")], "Revenue")
+        b.element("th", [("class", "num")], "Cost")
+        b.element("th", [("class", "num")], "Profit")
+        b.element("th", [("class", "num")], "Margin")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for row in fin.vehicle_profitability {
+            b.open("tr", [])
+            b.open("td", [])
+            b.element("a", [("href", "/vehicles/${row.vehicle_id}")], row.registration_number)
+            b.close("td")
+            b.element("td", [], row.model)
+            b.element("td", [("class", "num")], fleetx.core.format_inr_symbol(row.revenue_inr))
+            b.element("td", [("class", "num")], fleetx.core.format_inr_symbol(row.cost_inr))
+            b.element("td", [("class", "num")], fleetx.core.format_inr_symbol(row.profit_inr))
+            b.element("td", [("class", "num")], fleetx.core.format_pct(row.margin_pct))
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_customer_portal_page(store: fleetx.data.FleetStore, tracking_q: str) -> html.Html {
+    let shipments = fleetx.data.active_shipments(store)
+    let matched: Option<fleetx.core.Shipment> = .None
+    if !tracking_q.trim().is_empty() {
+        let q = fleetx.core.to_ascii_upper(tracking_q.trim())
+        for s in shipments {
+            if s.id == q || s.tracking_number == q {
+                matched = .Some(s.clone())
+                break
+            }
+        }
+    }
+    render_app_shell(store, "Customer Portal", "/customer-portal") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Self-Service Customer Portal")
+        b.element("p", [("class", "page-subtitle")], "Track consignment milestones and review consignee service requests.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Track Shipment")
+        b.open("form", [("method", "get"), ("action", "/customer-portal"), ("class", "form-row")])
+        b.open("div", [])
+        b.element("label", [("for", "trk-q"), ("class", "field-label")], "Shipment ID or Tracking Number")
+        b.void_element("input", [("id", "trk-q"), ("name", "tracking"), ("type", "text"), ("value", tracking_q.clone()), ("placeholder", "SHP-1001 or FX2026001001")])
+        b.close("div")
+        b.element("button", [("type", "submit"), ("class", "btn btn-primary")], "Track")
+        b.close("form")
+        if matched is .Some(s) {
+            b.open("div", [("style", "margin-top:12px;padding:12px;background:var(--surface-subtle);border-radius:6px")])
+            b.element("strong", [], "${s.id} (${s.tracking_number}) — ${fleetx.core.shipment_status_label(s.status)}")
+            b.element("div", [], "${s.origin} to ${s.destination} for ${s.customer_name}")
+            b.close("div")
+        }
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Customer Service Tickets (${store.dataset.complaints.len()})")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Shipment")
+        b.element("th", [], "Customer")
+        b.element("th", [], "Issue")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for c in store.dataset.complaints {
+            b.open("tr", [])
+            b.element("td", [], c.id)
+            b.open("td", [])
+            b.element("a", [("href", "/shipments/${c.shipment_id}")], c.shipment_id)
+            b.close("td")
+            b.element("td", [], c.customer_name)
+            b.element("td", [], c.issue_type)
+            b.open("td", [])
+            badge(mut b, c.status, status_tone(c.status))
+            b.close("td")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_vendors_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Vendors", "/vendors") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Vendor Management (${store.dataset.vendors.len()})")
+        b.element("p", [("class", "page-subtitle")], "Partner workshops, fuel card providers, and cold-chain carriers with GSTIN validation.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "Vendor")
+        b.element("th", [], "Category")
+        b.element("th", [], "City")
+        b.element("th", [], "GSTIN")
+        b.element("th", [("class", "num")], "SLA")
+        b.element("th", [("class", "num")], "Monthly Spend")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for v in store.dataset.vendors {
+            let st = fleetx.core.vendor_status_label(v.status)
+            b.open("tr", [])
+            b.element("td", [], v.name)
+            b.element("td", [], fleetx.core.vendor_category_label(v.category))
+            b.element("td", [], v.city)
+            b.element("td", [], v.gstin)
+            b.element("td", [("class", "num")], "${v.sla_score}%")
+            b.element("td", [("class", "num")], fleetx.core.format_inr_symbol(v.monthly_spend_inr))
+            b.open("td", [])
+            badge(mut b, st, status_tone(st))
+            b.close("td")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_copilot_page(store: fleetx.data.FleetStore, query_text: str) -> html.Html {
+    let q = if query_text.trim().is_empty() { "monthly summary" } else { query_text.trim() }
+    let ans = fleetx.intel.answer_copilot_query(q, store)
+    render_app_shell(store, "FleetX Copilot", "/copilot") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "FleetX AI Copilot")
+        b.element("p", [("class", "page-subtitle")], "Deterministic dataset query engine running natively in Blood.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("form", [("method", "get"), ("action", "/copilot"), ("class", "form-row")])
+        b.open("div", [("style", "flex:1;min-width:260px")])
+        b.element("label", [("for", "cp-q"), ("class", "field-label")], "Ask about maintenance, delays, drivers, fuel, idle fleet, or financials")
+        b.void_element("input", [("id", "cp-q"), ("name", "q"), ("type", "text"), ("value", q.clone()), ("style", "width:100%")])
+        b.close("div")
+        b.element("button", [("type", "submit"), ("class", "btn btn-primary")], "Ask Copilot")
+        b.close("form")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], ans.title)
+        b.element("p", [], ans.summary)
+        b.open("ul", [])
+        for bullet in ans.bullets {
+            b.element("li", [], bullet)
+        }
+        b.close("ul")
+        b.open("div", [("style", "display:flex;gap:8px;margin-top:12px")])
+        for lnk in ans.links {
+            b.element("a", [("href", lnk.href.clone()), ("class", "btn")], lnk.label)
+        }
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_simulator_page(
+    store: fleetx.data.FleetStore,
+    added_vehicles: i64,
+    fuel_delta_pct: i64,
+    delay_pct: i64,
+) -> html.Html {
+    let vehicles = fleetx.data.active_vehicles(store)
+    let shipments = fleetx.data.active_shipments(store)
+    let kpis = fleetx.intel.compute_fleet_kpis(
+        vehicles.view_of(), store.dataset.drivers.view_of(), shipments.view_of(),
+        store.dataset.maintenance.view_of(), store.dataset.fuel.view_of(),
+    )
+    let fin = fleetx.intel.compute_financial_intelligence(
+        vehicles.view_of(), shipments.view_of(), store.dataset.fuel.view_of(),
+        store.dataset.maintenance.view_of(), store.dataset.fastag_transactions.view_of(),
+    )
+    let sim = fleetx.intel.run_what_if_simulation(kpis, fin, fleetx.intel.WhatIfScenarioInput {
+        added_vehicles,
+        fuel_price_delta_pct: fuel_delta_pct,
+        corridor_delay_pct: delay_pct,
+    })
+    render_app_shell(store, "What-If Simulator", "/simulator") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "What-If Scenario Simulator")
+        b.element("p", [("class", "page-subtitle")], "Model fleet expansion, fuel price volatility, and corridor congestion sensitivity.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("form", [("method", "get"), ("action", "/simulator"), ("class", "form-row")])
+        b.open("div", [])
+        b.element("label", [("for", "sim-veh"), ("class", "field-label")], "Added Vehicles")
+        b.void_element("input", [("id", "sim-veh"), ("name", "added_vehicles"), ("type", "number"), ("value", "$added_vehicles")])
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "sim-fuel"), ("class", "field-label")], "Fuel Price Delta (%)")
+        b.void_element("input", [("id", "sim-fuel"), ("name", "fuel_delta_pct"), ("type", "number"), ("value", "$fuel_delta_pct")])
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "sim-del"), ("class", "field-label")], "Corridor Delay (%)")
+        b.void_element("input", [("id", "sim-del"), ("name", "delay_pct"), ("type", "number"), ("value", "$delay_pct")])
+        b.close("div")
+        b.element("button", [("type", "submit"), ("class", "btn btn-primary")], "Run scenario")
+        b.close("form")
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-4")])
+        kpi_tile(mut b, "Projected Capacity", "${sim.projected_monthly_capacity_shipments} shipments", "Baseline ${kpis.total_shipments}")
+        kpi_tile(mut b, "Projected Fuel Spend", fleetx.core.format_inr_compact(sim.projected_fuel_spend_inr.to_f64()), "Fuel delta $fuel_delta_pct%")
+        kpi_tile(mut b, "Projected SLA", fleetx.core.format_pct(sim.projected_on_time_rate_pct), "Delay factor $delay_pct%")
+        kpi_tile(mut b, "Projected Net Margin", fleetx.core.format_inr_compact(sim.projected_net_margin_inr.to_f64()), "6-month horizon")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Recommendation")
+        b.element("p", [], sim.recommendation)
+        b.close("div")
+    }
+}
+
+pub fn render_analytics_page(store: fleetx.data.FleetStore) -> html.Html {
+    let vehicles = fleetx.data.active_vehicles(store)
+    let shipments = fleetx.data.active_shipments(store)
+    let risks = fleetx.intel.compute_shipment_risk(shipments.view_of(), store.dataset.routes.view_of(), vehicles.view_of())
+    render_app_shell(store, "Analytics", "/analytics") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Operational Analytics & Delivery Risk")
+        b.element("p", [("class", "page-subtitle")], "Predictive delay probability scoring across active consignments.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Active Shipment Delay Risk (${risks.len()} evaluated)")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "Shipment")
+        b.element("th", [("class", "num")], "Delay Prob")
+        b.element("th", [], "Risk Tier")
+        b.element("th", [], "Predicted Window")
+        b.element("th", [], "Factors")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        let lim = if risks.len() < 25 { risks.len() } else { 25 }
+        for i in 0..lim {
+            let r = risks[i]
+            let tier = fleetx.intel.risk_tier_label(r.risk_tier)
+            b.open("tr", [])
+            b.open("td", [])
+            b.element("a", [("href", "/shipments/${r.shipment_id}")], r.shipment_id)
+            b.close("td")
+            b.element("td", [("class", "num")], "${r.delay_probability_pct}%")
+            b.open("td", [])
+            badge(mut b, tier, status_tone(tier))
+            b.close("td")
+            b.element("td", [], r.predicted_window)
+            b.element("td", [], r.risk_factors[0])
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_reports_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Report Center", "/reports") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Report Center")
+        b.element("p", [("class", "page-subtitle")], "Formula-injection-sanitized CSV exports generated natively by Blood.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-3")])
+        for pair in [
+            ("Vehicles Inventory CSV", "/api/export/vehicles.csv"),
+            ("Shipments Manifest CSV", "/api/export/shipments.csv"),
+            ("Drivers Roster CSV", "/api/export/drivers.csv"),
+            ("Route Corridors CSV", "/api/export/routes.csv"),
+            ("Maintenance Ledger CSV", "/api/export/maintenance.csv"),
+            ("Fuel Transactions CSV", "/api/export/fuel.csv"),
+        ] {
+            let title = pair.0.clone()
+            let href = pair.1.clone()
+            b.open("div", [("class", "card")])
+            b.element("h3", [("class", "card-title")], title)
+            b.element("a", [("href", href), ("class", "btn btn-primary")], "Download CSV")
+            b.close("div")
+        }
+        b.close("div")
+    }
+}
+
+pub fn render_system_health_page(store: fleetx.data.FleetStore) -> html.Html {
+    let report = fleetx.core.audit_integrity(
+        store.dataset.vehicles.view_of(), store.dataset.drivers.view_of(),
+        store.dataset.shipments.view_of(), store.dataset.routes.view_of(),
+        store.dataset.maintenance.view_of(), store.dataset.fuel.view_of(),
+        store.dataset.dispatches.view_of(), store.dataset.proofs_of_delivery.view_of(),
+        store.dataset.incidents.len(), store.dataset.compliance_docs.len(),
+    )
+    render_app_shell(store, "System Health", "/system-health") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "System Health & Referential Integrity")
+        b.element("p", [("class", "page-subtitle")], "Live dataset integrity audit and Blood runtime telemetry.")
+        b.close("div")
+        badge(mut b, if report.healthy { "All Checks Passed" } else { "Findings Present" }, if report.healthy { "success" } else { "error" })
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-4")])
+        kpi_tile(mut b, "Vehicles", "${report.counts.vehicles}", "Drivers: ${report.counts.drivers}")
+        kpi_tile(mut b, "Shipments", "${report.counts.shipments}", "Routes: ${report.counts.routes}")
+        kpi_tile(mut b, "Maintenance / Fuel", "${report.counts.maintenance} / ${report.counts.fuel}", "Compliance: ${report.counts.compliance_docs}")
+        kpi_tile(mut b, "Integrity Audit", "${report.error_count} errors", "${report.warning_count} warnings")
+        b.close("div")
+    }
+}
+
+pub fn render_organizations_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Organizations", "/organizations") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Organizations (${store.organizations.len()} tenants)")
+        b.element("p", [("class", "page-subtitle")], "Multi-tenant workspaces with isolated vehicles, shipments, and member rosters.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Create Organization Workspace")
+        b.open("form", [("method", "post"), ("action", "/api/organizations"), ("class", "form-row")])
+        b.open("div", [])
+        b.element("label", [("for", "org-name"), ("class", "field-label")], "Name")
+        b.void_element("input", [("id", "org-name"), ("name", "name"), ("type", "text"), ("required", "required"), ("placeholder", "Apex Logistics")])
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "org-email"), ("class", "field-label")], "Contact Email")
+        b.void_element("input", [("id", "org-email"), ("name", "email"), ("type", "email"), ("required", "required"), ("placeholder", "ops@apex.in")])
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "org-city"), ("class", "field-label")], "City")
+        b.void_element("input", [("id", "org-city"), ("name", "city"), ("type", "text"), ("value", "Chennai")])
+        b.close("div")
+        b.element("button", [("type", "submit"), ("class", "btn btn-primary")], "Create workspace")
+        b.close("form")
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-3")])
+        for org in store.organizations {
+            let v_cnt = (store.vehicles_by_org.get(org.id) ?? []).len()
+            let s_cnt = (store.shipments_by_org.get(org.id) ?? []).len()
+            let m_cnt = (store.members_by_org.get(org.id) ?? []).len()
+            b.open("div", [("class", "card")])
+            b.open("div", [("style", "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px")])
+            b.element("strong", [], org.name)
+            if org.id == store.active_organization_id {
+                badge(mut b, "Active", "success")
+            } else {
+                badge(mut b, org.id, "neutral")
+            }
+            b.close("div")
+            b.element("p", [("style", "color:var(--text-secondary);font-size:12.5px")], org.description)
+            b.element("div", [("style", "font-size:12px;margin-bottom:10px")], "$v_cnt vehicles · $s_cnt shipments · $m_cnt members")
+            if org.id != store.active_organization_id {
+                b.open("form", [("method", "post"), ("action", "/api/organizations/switch")])
+                b.void_element("input", [("type", "hidden"), ("name", "organization_id"), ("value", org.id.clone())])
+                b.element("button", [("type", "submit"), ("class", "btn")], "Switch workspace")
+                b.close("form")
+            }
+            b.close("div")
+        }
+        b.close("div")
+    }
+}
+
+pub fn render_settings_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Settings & RBAC", "/settings") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Settings, RBAC & Webhooks")
+        b.element("p", [("class", "page-subtitle")], "${store.settings.organization_name} · ${store.settings.timezone} · ${store.settings.currency}")
+        b.close("div")
+        b.open("form", [("method", "post"), ("action", "/api/reset")])
+        b.element("button", [("type", "submit"), ("class", "btn btn-danger")], "Reset Demo Data")
+        b.close("form")
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-2")])
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Configured Webhooks")
+        b.open("ul", [])
+        for w in store.dataset.webhooks {
+            b.element("li", [], "${w.name} (${w.url}) — ${fleetx.core.format_pct(w.success_rate_pct)} delivery")
+        }
+        b.close("ul")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Recent Audit Log")
+        b.open("ul", [])
+        for log in store.dataset.audit_logs {
+            b.element("li", [], "${log.actor} (${log.role}): ${log.action}")
+        }
+        b.close("ul")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_not_found_page(store: fleetx.data.FleetStore, path: str) -> html.Html {
+    render_app_shell(store, "Not Found", path) { mut b =>
+        b.open("div", [("class", "card")])
+        b.element("h1", [("class", "page-title")], "404 — Page Not Found")
+        b.element("p", [("class", "page-subtitle")], "No FleetX route matched '$path'.")
+        b.open("div", [("style", "margin-top:12px")])
+        b.element("a", [("href", "/control-tower"), ("class", "btn btn-primary")], "Return to Control Tower")
+        b.close("div")
+        b.close("div")
+    }
+}

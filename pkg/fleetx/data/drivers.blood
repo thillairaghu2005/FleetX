@@ -1,0 +1,108 @@
+namespace fleetx.data
+
+pub fn generate_drivers() -> Vec<fleetx.core.Driver> {
+    let first_names: [str; 50] = [
+        "Karthik", "Aravind", "Suresh", "Rajesh", "Prakash", "Vikram", "Deepak",
+        "Senthil", "Manoj", "Naveen", "Ramesh", "Ganesh", "Ashok", "Mahesh",
+        "Pradeep", "Santosh", "Dinesh", "Harish", "Kiran", "Lokesh", "Mohan",
+        "Nikhil", "Pavan", "Ravi", "Sanjay", "Venkat", "Yogesh", "Anil",
+        "Balaji", "Chetan", "Girish", "Hemant", "Imran", "Jagan", "Kamal",
+        "Lakshman", "Murugan", "Nagaraj", "Omkar", "Raghav", "Salman", "Tamil",
+        "Uday", "Vasanth", "Vinoth", "Aakash", "Bharath", "Chandra", "Devendra",
+        "Farhan",
+    ]
+    let last_names: [str; 30] = [
+        "Subramanian", "Krishnan", "Reddy", "Nair", "Gowda", "Patel", "Sharma",
+        "Iyer", "Rao", "Pillai", "Kulkarni", "Joshi", "Verma", "Menon", "Naidu",
+        "Shetty", "Deshmukh", "Thakur", "Choudhary", "Babu", "Selvam", "Kumar",
+        "Murthy", "Srinivasan", "Narayanan", "Natarajan", "Rajan", "Sundaram",
+        "Patil", "Bhat",
+    ]
+    let base_cities: [str; 10] = [
+        "Chennai", "Bengaluru", "Hyderabad", "Coimbatore", "Hosur",
+        "Madurai", "Vijayawada", "Pune", "Mumbai", "Kochi",
+    ]
+    let state_prefixes: [str; 10] = ["TN", "KA", "TS", "TN", "TN", "TN", "AP", "MH", "MH", "KL"]
+    let driver_types: [fleetx.core.DriverType; 4] = [.LongHaul, .Regional, .LastMile, .Dedicated]
+
+    let rng = fleetx.core.create_rng(2007u32)
+    let used_names: Set<str> = Set.new()
+    let out: Vec<fleetx.core.Driver> = []
+
+    for i in 0i64..75i64 {
+        let id = "DRV-${fleetx.core.pad3(i + 1)}"
+        let first = first_names[0]
+        let last = last_names[0]
+        let full_name = ""
+        let attempt: i64 = 0
+        while attempt < 200 {
+            let f_off = fleetx.core.rng_range_i64(mut rng, 50)
+            let l_off = fleetx.core.rng_range_i64(mut rng, 30)
+            first = first_names[((i * 7 + attempt + f_off) % 50).to_u64()]
+            last = last_names[((i * 11 + attempt + l_off) % 30).to_u64()]
+            full_name = "$first $last"
+            if !used_names.contains(full_name) {
+                break
+            }
+            attempt += 1
+        }
+        let _ = used_names.insert(full_name.clone())
+
+        let initials = fleetx.core.to_ascii_upper("${first[0..1]}${last[0..1]}")
+        let city_idx = (i % 10).to_u64()
+        let base_city = base_cities[city_idx]
+        let st = state_prefixes[city_idx]
+
+        let experience_years = 2 + fleetx.core.rng_range_i64(mut rng, 14)
+        let total_trips = 65 + fleetx.core.rng_range_i64(mut rng, 340)
+        let max_fail = std.f64.floor(total_trips.to_f64() * 0.04).to_i64()
+        let fail_span = if max_fail > 2 { max_fail } else { 2 }
+        let failed_deliveries = fleetx.core.rng_range_i64(mut rng, fail_span)
+        let completed_deliveries = total_trips - failed_deliveries
+        let rating = fleetx.core.round_2_decimals(4.1 + fleetx.core.rng_next_f64(mut rng) * 0.85)
+
+        let status: fleetx.core.DriverStatus = if i < 46 {
+            .InTransit
+        } else if i < 58 {
+            .OnDuty
+        } else if i < 66 {
+            .Available
+        } else if i < 71 {
+            .OffDuty
+        } else {
+            .OnLeave
+        }
+
+        let phone_mid = 60000 + fleetx.core.rng_range_i64(mut rng, 39999)
+        let phone_end = 10000 + fleetx.core.rng_range_i64(mut rng, 89999)
+        let license_year = 2012 + fleetx.core.rng_range_i64(mut rng, 10)
+        let seq_tail = "${1042100 + i * 3719}"
+        let license_number = "$st${fleetx.core.pad2(1 + (i % 65))}$license_year${seq_tail[0..7]}"
+        let expiry_year = 2027 + fleetx.core.rng_range_i64(mut rng, 5)
+        let expiry_month = fleetx.core.pad2(1 + (i % 12))
+        let email = "${fleetx.core.to_ascii_lower(first)}.${fleetx.core.to_ascii_lower(last)}@fleetx.in"
+        let joined_days = 180 + fleetx.core.rng_range_i64(mut rng, 1600)
+
+        out.push(fleetx.core.Driver {
+            id,
+            name: move full_name,
+            initials: move initials,
+            phone: "+91 $phone_mid $phone_end",
+            email: move email,
+            license_number: move license_number,
+            license_expiry_date: "$expiry_year-$expiry_month-15",
+            driver_type: driver_types[(i % 4).to_u64()],
+            assigned_vehicle_id: .None,
+            base_city: base_city.clone(),
+            experience_years,
+            total_trips,
+            completed_deliveries,
+            failed_deliveries,
+            rating,
+            status,
+            joined_date: fleetx.core.days_ago_iso(joined_days, 0),
+        })
+    }
+
+    out
+}

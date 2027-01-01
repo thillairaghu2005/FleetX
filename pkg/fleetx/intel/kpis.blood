@@ -1,0 +1,130 @@
+namespace fleetx.intel
+
+@derive(Eq, Show, std.Json)
+pub struct FleetKpis {
+    pub total_vehicles: u64
+    pub active_vehicles: u64
+    pub in_transit_vehicles: u64
+    pub idle_vehicles: u64
+    pub available_vehicles: u64
+    pub maintenance_vehicles: u64
+    pub offline_vehicles: u64
+    pub total_drivers: u64
+    pub active_drivers: u64
+    pub total_shipments: u64
+    pub delivered_shipments: u64
+    pub in_transit_shipments: u64
+    pub delayed_shipments: u64
+    pub on_time_delivery_rate_pct: f64
+    pub avg_fuel_efficiency_km_per_l: f64
+    pub fleet_utilization_pct: f64
+    pub total_fuel_spend_inr: i64
+    pub total_maintenance_spend_inr: i64
+    pub overdue_maintenance_count: u64
+}
+
+pub fn compute_fleet_kpis(
+    vehicles: [fleetx.core.Vehicle],
+    drivers: [fleetx.core.Driver],
+    shipments: [fleetx.core.Shipment],
+    maintenance: [fleetx.core.MaintenanceRecord],
+    fuel: [fleetx.core.FuelTransaction],
+) -> FleetKpis {
+    let total_vehicles = vehicles.len()
+    let in_transit: u64 = 0
+    let idle: u64 = 0
+    let available: u64 = 0
+    let maint: u64 = 0
+    let offline: u64 = 0
+    let eff_sum = 0.0
+
+    for v in vehicles {
+        eff_sum += v.avg_efficiency_km_per_l
+        match v.status {
+            .InTransit => in_transit += 1,
+            .Idle => idle += 1,
+            .Available => available += 1,
+            .Maintenance => maint += 1,
+            .Offline => offline += 1,
+        }
+    }
+    let active_vehicles = in_transit + idle + available
+
+    let active_drivers: u64 = 0
+    for d in drivers {
+        if d.status == .InTransit || d.status == .OnDuty || d.status == .Available {
+            active_drivers += 1
+        }
+    }
+
+    let delivered: u64 = 0
+    let on_time: u64 = 0
+    let in_transit_shp: u64 = 0
+    let delayed_shp: u64 = 0
+    for s in shipments {
+        if s.status == .Delivered {
+            delivered += 1
+            if s.on_time is .Some(ot) {
+                if ot {
+                    on_time += 1
+                }
+            }
+        } else if s.status == .InTransit || s.status == .OutForDelivery {
+            in_transit_shp += 1
+        } else if s.status == .Delayed {
+            delayed_shp += 1
+        }
+    }
+
+    let on_time_pct = if delivered > 0 {
+        fleetx.core.round_1_decimal((on_time.to_f64() / delivered.to_f64()) * 100.0)
+    } else {
+        0.0
+    }
+    let avg_eff = if total_vehicles > 0 {
+        fleetx.core.round_1_decimal(eff_sum / total_vehicles.to_f64())
+    } else {
+        0.0
+    }
+    let denom = if total_vehicles > offline { total_vehicles - offline } else { 1 }
+    let util_pct = if total_vehicles > 0 {
+        fleetx.core.round_1_decimal(((in_transit + idle).to_f64() / denom.to_f64()) * 100.0)
+    } else {
+        0.0
+    }
+
+    let fuel_spend: i64 = 0
+    for f in fuel {
+        fuel_spend += f.total_cost_inr
+    }
+    let maint_spend: i64 = 0
+    let overdue_maint: u64 = 0
+    for m in maintenance {
+        maint_spend += m.cost_inr
+        if m.status == .Overdue {
+            overdue_maint += 1
+        }
+    }
+
+    FleetKpis {
+        total_vehicles,
+        active_vehicles,
+        in_transit_vehicles: in_transit,
+        idle_vehicles: idle,
+        available_vehicles: available,
+        maintenance_vehicles: maint,
+        offline_vehicles: offline,
+        total_drivers: drivers.len(),
+        active_drivers,
+        total_shipments: shipments.len(),
+        delivered_shipments: delivered,
+        in_transit_shipments: in_transit_shp,
+        delayed_shipments: delayed_shp,
+        on_time_delivery_rate_pct: on_time_pct,
+        avg_fuel_efficiency_km_per_l: avg_eff,
+        fleet_utilization_pct: util_pct,
+        total_fuel_spend_inr: fuel_spend,
+        total_maintenance_spend_inr: maint_spend,
+        overdue_maintenance_count: overdue_maint,
+    }
+}

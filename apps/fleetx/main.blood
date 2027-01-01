@@ -1,0 +1,133 @@
+namespace fleetx
+
+@derive(cli.Command)
+pub struct FleetxCli {
+    @cli.Command(positional: true, help: "Subcommand: serve | status | audit | query | export | stress")
+    command: str,
+    @cli.Command(short: "p", help: "HTTP port for serve", default: "3011")
+    port: u16,
+    @cli.Command(short: "q", help: "Query text for copilot or entity for export", default: "monthly summary")
+    arg: str,
+    @cli.Command(short: "o", help: "Optional output file path", default: "")
+    out: str,
+    @cli.Command(short: "c", help: "Stress fleet vehicle count", default: "1000")
+    count: u64,
+}
+
+pub fn run_non_server_cli(cmd: FleetxCli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let store = fleetx.data.create_initial_store()
+    if cmd.command == "status" {
+        let kpis = fleetx.intel.compute_fleet_kpis(
+            fleetx.data.active_vehicles(store).view_of(),
+            store.dataset.drivers.view_of(),
+            fleetx.data.active_shipments(store).view_of(),
+            store.dataset.maintenance.view_of(),
+            store.dataset.fuel.view_of(),
+        )
+        std.sys.Stdio.write_out("FleetX Status (${store.active_organization_id}): ${kpis.total_vehicles} vehicles (${kpis.in_transit_vehicles} in transit), ${kpis.total_drivers} drivers, ${kpis.total_shipments} shipments, ${fleetx.core.format_pct(kpis.on_time_delivery_rate_pct)} on-time.\n")?
+        return 0u8
+    }
+    if cmd.command == "audit" {
+        let report = fleetx.core.audit_integrity(
+            store.dataset.vehicles.view_of(),
+            store.dataset.drivers.view_of(),
+            store.dataset.shipments.view_of(),
+            store.dataset.routes.view_of(),
+            store.dataset.maintenance.view_of(),
+            store.dataset.fuel.view_of(),
+            store.dataset.dispatches.view_of(),
+            store.dataset.proofs_of_delivery.view_of(),
+            store.dataset.incidents.len(),
+            store.dataset.compliance_docs.len(),
+        )
+        std.sys.Stdio.write_out("Integrity Audit: healthy=${report.healthy}, errors=${report.error_count}, warnings=${report.warning_count}\n")?
+        return if report.healthy { 0u8 } else { 1u8 }
+    }
+    if cmd.command == "query" {
+        let ans = fleetx.intel.answer_copilot_query(cmd.arg, store)
+        std.sys.Stdio.write_out("${ans.title}\n${ans.summary}\n")?
+        for b in ans.bullets {
+            std.sys.Stdio.write_out("  - $b\n")?
+        }
+        return 0u8
+    }
+    if cmd.command == "export" {
+        let resp = fleetx.web.export_csv_response(store, cmd.arg)
+        let csv_body = match resp.body {
+            .Text(s) => s.clone(),
+            _ => "",
+        }
+        if cmd.out.is_empty() {
+            std.sys.Stdio.write_out(csv_body)?
+        } else {
+            std.sys.write_text(cmd.out, csv_body)?
+            std.sys.Stdio.write_out("Exported ${cmd.arg} to ${cmd.out}\n")?
+        }
+        return if resp.status == 200u16 { 0u8 } else { 1u8 }
+    }
+    if cmd.command == "stress" {
+        let stress = fleetx.intel.build_stress_fleet(
+            cmd.count,
+            store.dataset.vehicles.view_of(),
+            store.dataset.routes.view_of(),
+        )
+        std.sys.Stdio.write_out("Stress Fleet Built: ${stress.len()} vehicles (base store ${store.dataset.vehicles.len()} intact)\n")?
+        return 0u8
+    }
+    std.sys.Stdio.write_out("Unknown command '${cmd.command}'. Use: serve | status | audit | query | export | stress\n")?
+    2u8
+}
+
+pub fn run_cli_command(cmd: FleetxCli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError, http.RouteConflict } {
+    if cmd.command == "serve" {
+        let store = fleetx.data.create_initial_store()
+        std.sys.Stdio.write_out("FleetX Pure-Blood server listening on http://127.0.0.1:${cmd.port}/control-tower\n")?
+        provide { fleetx.web.FleetStateLive(move store), fleetx.web.FleetXApp } {
+            http.serve(cmd.port)?
+        }
+        return 0u8
+    }
+    run_non_server_cli(cmd)?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    try {
+        let parsed = cli.parse<FleetxCli>(std.os.args())?
+        run_cli_command(parsed)?
+    } catch {
+        std.sys.IoError { .. } => 1u8,
+        http.RouteConflict.Duplicate { .. }
+        | http.RouteConflict.AmbiguousParam { .. }
+        | http.RouteConflict.AmbiguousAffix { .. }
+        | http.RouteConflict.DuplicateRouteId { .. }
+        | http.RouteConflict.InvalidPattern { .. }
+        | http.RouteConflict.BacktrackLimitExceeded { .. } => 1u8,
+        u => cli.report(u),
+    }
+}
+
+test "cli parses serve, status, audit, query, export, and stress commands" {
+    let p1 = cli.parse<FleetxCli>(["status"])?
+    assert p1.command == "status"
+    let p2 = cli.parse<FleetxCli>(["serve", "-p", "4000"])?
+    assert p2.command == "serve"
+    assert p2.port == 4000u16
+    let p3 = cli.parse<FleetxCli>(["query", "-q", "delayed shipments"])?
+    assert p3.arg == "delayed shipments"
+}
+
+@tag("native")
+test "cli commands run status, audit, query, export, and stress via Stdio.Capture" {
+    provide { std.sys.Stdio.Capture, std.sys.MemFs } {
+        assert run_non_server_cli(FleetxCli { command: "status", port: 3011u16, arg: "", out: "", count: 1000u64 })? == 0u8
+        assert run_non_server_cli(FleetxCli { command: "audit", port: 3011u16, arg: "", out: "", count: 1000u64 })? == 0u8
+        assert run_non_server_cli(FleetxCli { command: "query", port: 3011u16, arg: "maintenance", out: "", count: 1000u64 })? == 0u8
+        assert run_non_server_cli(FleetxCli { command: "export", port: 3011u16, arg: "vehicles", out: "vehicles.csv", count: 1000u64 })? == 0u8
+        assert run_non_server_cli(FleetxCli { command: "stress", port: 3011u16, arg: "", out: "", count: 1000u64 })? == 0u8
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("FleetX Status")
+        assert out.contains("Integrity Audit: healthy=true")
+        assert out.contains("Stress Fleet Built: 1000 vehicles")
+        assert std.sys.Fs.read_text("vehicles.csv")?.contains("VH-001")
+    }
+}

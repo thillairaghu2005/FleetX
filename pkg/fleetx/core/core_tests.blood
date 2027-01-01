@@ -1,0 +1,61 @@
+namespace fleetx.core
+
+test "formatting indian numbers, inr, and dates" {
+    assert format_indian_int(1234567) == "12,34,567"
+    assert format_inr_symbol(485000) == "₹4,85,000"
+    assert format_km(1420) == "1,420 km"
+    assert format_duration(135) == "2h 15m"
+    assert format_date_short(DEMO_NOW_ISO) == "26 Dec 2026"
+}
+
+test "validation plates, phones, gstin, transitions, security" {
+    assert is_valid_vehicle_plate("TN-01-AB-1234")
+    assert is_valid_vehicle_plate("ka-51-c-999")
+    assert !is_valid_vehicle_plate("INVALID")
+
+    assert is_valid_indian_phone("+91 98401 12345")
+    assert !is_valid_indian_phone("123")
+
+    assert is_valid_gstin("29AABCT1240D1Z8")
+    assert !is_valid_gstin("BADGST")
+
+    assert is_valid_shipment_transition(.Pending, .Confirmed)
+    assert !is_valid_shipment_transition(.Delivered, .Pending)
+    assert !is_valid_shipment_transition(.Cancelled, .InTransit)
+
+    assert !escape_html("<script>alert(\"x\")</script>").contains("<script>")
+    assert sanitize_csv_cell("=SUM(A1:A2)") == "'=SUM(A1:A2)"
+    assert !is_safe_http_url("javascript:alert(1)")
+    assert is_safe_http_url("https://fleetx.in")
+}
+
+test "rbac permissions" {
+    assert has_permission(.OrganizationAdministrator, .VehiclesDelete)
+    assert !has_permission(.Driver, .VehiclesDelete)
+    assert has_permission(.Driver, .DriverPwaOperate)
+    assert !has_permission(.ReadOnlyAuditor, .VehiclesEdit)
+    assert has_permission(.ReadOnlyAuditor, .FinancialsRead)
+}
+
+test "geo haversine and waypoint sampling" {
+    let chn = find_city("Chennai")
+    let blr = find_city("Bengaluru")
+    let dist = haversine_km(
+        LatLng { lat: chn.lat, lng: chn.lng },
+        LatLng { lat: blr.lat, lng: blr.lng },
+    )
+    assert dist > 250.0 && dist < 350.0
+    let wps = build_corridor_waypoints(
+        [LatLng { lat: chn.lat, lng: chn.lng }, LatLng { lat: blr.lat, lng: blr.lng }],
+        8,
+        0.06,
+    )
+    assert wps.len() == 9
+    let mid = sample_along_waypoints(wps.view_of(), 0.5)
+    assert mid.coordinates.lat > 12.0 && mid.coordinates.lat < 14.0
+}
+
+test "csv encoding prevents formula injection" {
+    let encoded = encode_csv_rows(["ID", "Formula"], [["1", "=1+1"]])
+    assert encoded.contains("'=1+1")
+}

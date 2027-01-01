@@ -1,0 +1,531 @@
+namespace fleetx.web
+
+pub fn render_vehicles_page(store: fleetx.data.FleetStore, query_q: str) -> html.Html {
+    let vehicles = fleetx.data.active_vehicles(store)
+    let q_low = fleetx.core.to_ascii_lower(query_q.trim())
+    render_app_shell(store, "Vehicles", "/vehicles") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Vehicle Management (${vehicles.len()} units)")
+        b.element("p", [("class", "page-subtitle")], "Manage fleet inventory, Indian RTO plates, capacities, and health telemetry.")
+        b.close("div")
+        b.element("a", [("href", "/api/export/vehicles.csv"), ("class", "btn")], "Export CSV")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Register Vehicle")
+        b.open("form", [("method", "post"), ("action", "/api/vehicles"), ("class", "form-row")])
+        b.open("div", [])
+        b.element("label", [("for", "veh-plate"), ("class", "field-label")], "Registration Plate")
+        b.void_element("input", [("id", "veh-plate"), ("name", "registration_number"), ("type", "text"), ("required", "required"), ("placeholder", "TN-01-XY-4455")])
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "veh-mfg"), ("class", "field-label")], "Manufacturer")
+        b.void_element("input", [("id", "veh-mfg"), ("name", "manufacturer"), ("type", "text"), ("value", "Tata Motors")])
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "veh-model"), ("class", "field-label")], "Model")
+        b.void_element("input", [("id", "veh-model"), ("name", "model"), ("type", "text"), ("value", "LPT 1618")])
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "veh-cap"), ("class", "field-label")], "Capacity (kg)")
+        b.void_element("input", [("id", "veh-cap"), ("name", "capacity_kg"), ("type", "number"), ("value", "16200")])
+        b.close("div")
+        b.element("button", [("type", "submit"), ("class", "btn btn-primary")], "Add vehicle")
+        b.close("form")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("form", [("method", "get"), ("action", "/vehicles"), ("class", "form-row"), ("style", "margin-bottom:12px")])
+        b.open("div", [])
+        b.element("label", [("for", "veh-q"), ("class", "field-label")], "Search vehicles")
+        b.void_element("input", [("id", "veh-q"), ("name", "q"), ("type", "text"), ("value", query_q.clone()), ("placeholder", "Plate, model, location...")])
+        b.close("div")
+        b.element("button", [("type", "submit"), ("class", "btn")], "Filter")
+        b.close("form")
+
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Plate")
+        b.element("th", [], "Model")
+        b.element("th", [], "Fuel")
+        b.element("th", [("class", "num")], "Capacity")
+        b.element("th", [("class", "num")], "Fuel %")
+        b.element("th", [], "Location")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for v in vehicles {
+            let match_q = q_low.is_empty() ||
+                fleetx.core.to_ascii_lower(v.id).contains(q_low) ||
+                fleetx.core.to_ascii_lower(v.registration_number).contains(q_low) ||
+                fleetx.core.to_ascii_lower(v.model).contains(q_low) ||
+                fleetx.core.to_ascii_lower(v.current_location_name).contains(q_low)
+            if match_q {
+                let st = fleetx.core.vehicle_status_label(v.status)
+                b.open("tr", [])
+                b.open("td", [])
+                b.element("a", [("href", "/vehicles/${v.id}")], v.id)
+                b.close("td")
+                b.element("td", [], v.registration_number)
+                b.element("td", [], "${v.manufacturer} ${v.model}")
+                b.element("td", [], fleetx.core.fuel_type_label(v.fuel_type))
+                b.element("td", [("class", "num")], "${fleetx.core.format_indian_int(v.capacity_kg)} kg")
+                b.element("td", [("class", "num")], "${v.fuel_level_pct}%")
+                b.element("td", [], v.current_location_name)
+                b.open("td", [])
+                badge(mut b, st, status_tone(st))
+                b.close("td")
+                b.close("tr")
+            }
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_vehicle_detail_page(store: fleetx.data.FleetStore, vehicle_id: str) -> Option<html.Html> {
+    let vehicles = fleetx.data.active_vehicles(store)
+    let found: Option<fleetx.core.Vehicle> = .None
+    for v in vehicles {
+        if v.id == vehicle_id {
+            found = .Some(v.clone())
+            break
+        }
+    }
+    let veh = match found {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let one_v: Vec<fleetx.core.Vehicle> = [veh.clone()]
+    let preds = fleetx.intel.compute_predictive_health(one_v.view_of(), store.dataset.maintenance.view_of())
+    let pred = preds[0]
+    let st = fleetx.core.vehicle_status_label(veh.status)
+
+    .Some(render_app_shell(store, "Vehicle ${veh.id}", "/vehicles") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "${veh.registration_number} (${veh.id})")
+        b.element("p", [("class", "page-subtitle")], "${veh.manufacturer} ${veh.model} · ${veh.year} · ${fleetx.core.fuel_type_label(veh.fuel_type)}")
+        b.close("div")
+        badge(mut b, st, status_tone(st))
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-4")])
+        kpi_tile(mut b, "Odometer", fleetx.core.format_km(veh.mileage_km), "Efficiency ${fleetx.core.format_fixed_1(veh.avg_efficiency_km_per_l)} km/L")
+        kpi_tile(mut b, "Overall Health", "${pred.overall_health}%", "Risk: ${fleetx.intel.risk_level_label(pred.risk_level)}")
+        kpi_tile(mut b, "Next Predicted Service", fleetx.core.maintenance_type_label(pred.predicted_service), "Due in ${pred.due_in_days} days")
+        kpi_tile(mut b, "Estimated Cost", fleetx.core.format_inr_symbol(pred.estimated_cost_inr), "Fuel level ${veh.fuel_level_pct}%")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Lifecycle Actions")
+        b.open("form", [("method", "post"), ("action", "/api/vehicles/${veh.id}/archive")])
+        let btn_lbl = if veh.archived_at is .Some(_) { "Restore vehicle" } else { "Archive vehicle" }
+        b.element("button", [("type", "submit"), ("class", "btn btn-danger")], btn_lbl)
+        b.close("form")
+        b.close("div")
+    })
+}
+
+pub fn render_drivers_page(store: fleetx.data.FleetStore) -> html.Html {
+    let profiles = fleetx.intel.compute_driver_behaviour(store.dataset.drivers.view_of())
+    let safety_map: Map<str, i64> = Map.new()
+    for p in profiles {
+        safety_map.insert(p.driver_id.clone(), p.safety_score)
+    }
+    render_app_shell(store, "Drivers", "/drivers") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Driver Roster & Behaviour (${store.dataset.drivers.len()} drivers)")
+        b.element("p", [("class", "page-subtitle")], "Ratings, license compliance, and simulated safety telemetry scores.")
+        b.close("div")
+        b.element("a", [("href", "/api/export/drivers.csv"), ("class", "btn")], "Export CSV")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Name")
+        b.element("th", [], "Base City")
+        b.element("th", [], "Type")
+        b.element("th", [("class", "num")], "Rating")
+        b.element("th", [("class", "num")], "Safety Score")
+        b.element("th", [("class", "num")], "Trips")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for d in store.dataset.drivers {
+            let st = fleetx.core.driver_status_label(d.status)
+            let s_score = safety_map.get(d.id) ?? 90
+            b.open("tr", [])
+            b.open("td", [])
+            b.element("a", [("href", "/drivers/${d.id}")], d.id)
+            b.close("td")
+            b.element("td", [], d.name)
+            b.element("td", [], d.base_city)
+            b.element("td", [], fleetx.core.driver_type_label(d.driver_type))
+            b.element("td", [("class", "num")], fleetx.core.format_fixed_2(d.rating))
+            b.element("td", [("class", "num")], "$s_score / 100")
+            b.element("td", [("class", "num")], "${d.completed_deliveries} / ${d.total_trips}")
+            b.open("td", [])
+            badge(mut b, st, status_tone(st))
+            b.close("td")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_driver_detail_page(store: fleetx.data.FleetStore, driver_id: str) -> Option<html.Html> {
+    let found: Option<fleetx.core.Driver> = .None
+    for d in store.dataset.drivers {
+        if d.id == driver_id {
+            found = .Some(d.clone())
+            break
+        }
+    }
+    let drv = match found {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let one_d: Vec<fleetx.core.Driver> = [drv.clone()]
+    let profs = fleetx.intel.compute_driver_behaviour(one_d.view_of())
+    let prof = profs[0]
+    let st = fleetx.core.driver_status_label(drv.status)
+
+    .Some(render_app_shell(store, "Driver ${drv.name}", "/drivers") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "${drv.name} (${drv.id})")
+        b.element("p", [("class", "page-subtitle")], "${drv.base_city} · License ${drv.license_number} (exp ${drv.license_expiry_date})")
+        b.close("div")
+        badge(mut b, st, status_tone(st))
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-4")])
+        kpi_tile(mut b, "Safety Score", "${prof.safety_score} / 100", "${prof.harsh_braking_count} harsh brake events")
+        kpi_tile(mut b, "Consistency", "${prof.consistency_score} / 100", "Rating ${fleetx.core.format_fixed_2(drv.rating)}")
+        kpi_tile(mut b, "Deliveries", "${drv.completed_deliveries}", "${drv.failed_deliveries} failed")
+        kpi_tile(mut b, "Experience", "${drv.experience_years} yrs", drv.phone)
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Telemetry Events")
+        b.open("ul", [])
+        for ev in prof.events {
+            b.element("li", [], "${ev.event_type} at ${ev.location}: ${ev.value_label}")
+        }
+        b.close("ul")
+        b.close("div")
+    })
+}
+
+pub fn render_routes_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Routes", "/routes") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Route Corridors (${store.dataset.routes.len()} corridors)")
+        b.element("p", [("class", "page-subtitle")], "Indian national highway freight corridors with stop schedules and SLA rates.")
+        b.close("div")
+        b.element("a", [("href", "/api/export/routes.csv"), ("class", "btn")], "Export CSV")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Code")
+        b.element("th", [], "Corridor")
+        b.element("th", [("class", "num")], "Distance")
+        b.element("th", [("class", "num")], "Est. Time")
+        b.element("th", [("class", "num")], "Shipments")
+        b.element("th", [("class", "num")], "On-Time")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for r in store.dataset.routes {
+            let st = fleetx.core.route_status_label(r.status)
+            b.open("tr", [])
+            b.open("td", [])
+            b.element("a", [("href", "/routes/${r.id}")], r.id)
+            b.close("td")
+            b.element("td", [], r.code)
+            b.element("td", [], r.name)
+            b.element("td", [("class", "num")], fleetx.core.format_km(r.total_distance_km))
+            b.element("td", [("class", "num")], fleetx.core.format_duration(r.estimated_duration_min))
+            b.element("td", [("class", "num")], "${r.shipment_count}")
+            b.element("td", [("class", "num")], fleetx.core.format_pct(r.on_time_rate_pct))
+            b.open("td", [])
+            badge(mut b, st, status_tone(st))
+            b.close("td")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_route_detail_page(store: fleetx.data.FleetStore, route_id: str) -> Option<html.Html> {
+    let found: Option<fleetx.core.FleetRoute> = .None
+    for r in store.dataset.routes {
+        if r.id == route_id {
+            found = .Some(r.clone())
+            break
+        }
+    }
+    let rt = match found {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let st = fleetx.core.route_status_label(rt.status)
+    .Some(render_app_shell(store, "Route ${rt.code}", "/routes") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "${rt.name} (${rt.code})")
+        b.element("p", [("class", "page-subtitle")], "${rt.corridor} · ${rt.waypoints.len()} corridor waypoints")
+        b.close("div")
+        badge(mut b, st, status_tone(st))
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-4")])
+        kpi_tile(mut b, "Planned Distance", fleetx.core.format_km(rt.total_distance_km), "Actual ${fleetx.core.format_km(rt.actual_distance_km)}")
+        kpi_tile(mut b, "Est. Duration", fleetx.core.format_duration(rt.estimated_duration_min), "${rt.stops.len()} intermediate stops")
+        kpi_tile(mut b, "On-Time Rate", fleetx.core.format_pct(rt.on_time_rate_pct), "${rt.shipment_count} total shipments")
+        kpi_tile(mut b, "Assigned Fleet", "${rt.assigned_vehicle_ids.len()}", "${rt.assigned_driver_ids.len()} drivers")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Corridor Geometry")
+        let one_r: Vec<fleetx.core.FleetRoute> = [rt.clone()]
+        b.html(render_corridor_svg_map(one_r.view_of(), [], 1))
+        b.close("div")
+    })
+}
+
+pub fn render_route_optimization_page(store: fleetx.data.FleetStore, route_id: str, weight_kg: i64) -> html.Html {
+    let chosen_route = store.dataset.routes[0].clone()
+    for r in store.dataset.routes {
+        if r.id == route_id {
+            chosen_route = r.clone()
+            break
+        }
+    }
+    let eff_weight = if weight_kg > 0 { weight_kg } else { 8000 }
+    let opt = fleetx.intel.optimize_route_plan(
+        chosen_route,
+        fleetx.data.active_vehicles(store).view_of(),
+        store.dataset.drivers.view_of(),
+        eff_weight,
+        .Express,
+    )
+    render_app_shell(store, "Route Optimization", "/route-optimization") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Intelligent Route Optimizer")
+        b.element("p", [("class", "page-subtitle")], "Deterministic corridor bypass optimization with fuel and vehicle pairing.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("form", [("method", "get"), ("action", "/route-optimization"), ("class", "form-row")])
+        b.open("div", [])
+        b.element("label", [("for", "opt-route"), ("class", "field-label")], "Corridor")
+        b.open("select", [("id", "opt-route"), ("name", "route_id")])
+        for r in store.dataset.routes {
+            if r.id == chosen_route.id {
+                b.open("option", [("value", r.id.clone()), ("selected", "selected")])
+            } else {
+                b.open("option", [("value", r.id.clone())])
+            }
+            b.text("${r.code} (${r.name})")
+            b.close("option")
+        }
+        b.close("select")
+        b.close("div")
+        b.open("div", [])
+        b.element("label", [("for", "opt-weight"), ("class", "field-label")], "Cargo Weight (kg)")
+        b.void_element("input", [("id", "opt-weight"), ("name", "weight_kg"), ("type", "number"), ("value", "$eff_weight")])
+        b.close("div")
+        b.element("button", [("type", "submit"), ("class", "btn btn-primary")], "Run optimization")
+        b.close("form")
+        b.close("div")
+
+        b.open("div", [("class", "grid grid-4")])
+        kpi_tile(mut b, "Distance Saved", fleetx.core.format_km(opt.distance_saved_km), "${opt.original_distance_km} -> ${opt.optimized_distance_km} km")
+        kpi_tile(mut b, "Time Saved", fleetx.core.format_duration(opt.time_saved_min), "${opt.original_duration_min} -> ${opt.optimized_duration_min} min")
+        kpi_tile(mut b, "Fuel Saved", "${fleetx.core.format_fixed_1(opt.fuel_saved_litres)} L", fleetx.core.format_inr_symbol(opt.fuel_cost_saved_inr))
+        kpi_tile(mut b, "Recommended Unit", opt.recommended_vehicle_plate ?? "Fleet Unit", opt.recommended_driver_name ?? "Assigned Driver")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Optimization Rationale")
+        b.open("ul", [])
+        for rsn in opt.reasons {
+            b.element("li", [], rsn)
+        }
+        b.close("ul")
+        b.close("div")
+    }
+}
+
+pub fn render_fuel_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Fuel & Anomalies", "/fuel") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Fuel & Anomaly Detection (${store.dataset.fuel.len()} transactions)")
+        b.element("p", [("class", "page-subtitle")], "Refill ledger and automated variance detection across Indian highway pumps.")
+        b.close("div")
+        b.element("a", [("href", "/api/export/fuel.csv"), ("class", "btn")], "Export CSV")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "Flagged Fuel Anomalies (${store.dataset.fuel_anomalies.len()})")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "ID")
+        b.element("th", [], "Vehicle")
+        b.element("th", [], "Type")
+        b.element("th", [("class", "num")], "Recorded vs Expected")
+        b.element("th", [("class", "num")], "Variance")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for a in store.dataset.fuel_anomalies {
+            let st = fleetx.core.fuel_anomaly_status_label(a.status)
+            b.open("tr", [])
+            b.element("td", [], a.id)
+            b.element("td", [], a.registration_number)
+            b.element("td", [], fleetx.core.fuel_anomaly_type_label(a.anomaly_type))
+            b.element("td", [("class", "num")], "${a.recorded_litres} L / ${a.expected_litres} L")
+            b.element("td", [("class", "num")], "+${a.variance_pct}%")
+            b.open("td", [])
+            badge(mut b, st, status_tone(st))
+            b.close("td")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_maintenance_page(store: fleetx.data.FleetStore) -> html.Html {
+    let preds = fleetx.intel.compute_predictive_health(
+        fleetx.data.active_vehicles(store).view_of(),
+        store.dataset.maintenance.view_of(),
+    )
+    render_app_shell(store, "Maintenance", "/maintenance") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Maintenance & Predictive Health (${store.dataset.maintenance.len()} records)")
+        b.element("p", [("class", "page-subtitle")], "Work orders, overdue service queue, and deterministic component risk scoring.")
+        b.close("div")
+        b.element("a", [("href", "/api/export/maintenance.csv"), ("class", "btn")], "Export CSV")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.element("h3", [("class", "card-title")], "High-Risk Predictive Health Watchlist")
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "Vehicle")
+        b.element("th", [], "Model")
+        b.element("th", [("class", "num")], "Overall Health")
+        b.element("th", [], "Predicted Service")
+        b.element("th", [("class", "num")], "Est. Cost")
+        b.element("th", [], "Risk")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        let count: i64 = 0
+        for p in preds {
+            if p.risk_score >= 46 && count < 12 {
+                let r_lbl = fleetx.intel.risk_level_label(p.risk_level)
+                b.open("tr", [])
+                b.open("td", [])
+                b.element("a", [("href", "/vehicles/${p.vehicle_id}")], p.registration_number)
+                b.close("td")
+                b.element("td", [], p.model)
+                b.element("td", [("class", "num")], "${p.overall_health}%")
+                b.element("td", [], fleetx.core.maintenance_type_label(p.predicted_service))
+                b.element("td", [("class", "num")], fleetx.core.format_inr_symbol(p.estimated_cost_inr))
+                b.open("td", [])
+                badge(mut b, r_lbl, status_tone(r_lbl))
+                b.close("td")
+                b.close("tr")
+                count += 1
+            }
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}
+
+pub fn render_warehouses_page(store: fleetx.data.FleetStore) -> html.Html {
+    render_app_shell(store, "Warehouses", "/warehouses") { mut b =>
+        b.open("div", [("class", "page-header")])
+        b.open("div", [])
+        b.element("h1", [("class", "page-title")], "Warehouse & Hub Network (${store.dataset.warehouses.len()} hubs)")
+        b.element("p", [("class", "page-subtitle")], "Regional cross-docks, bay queues, and capacity utilization.")
+        b.close("div")
+        b.close("div")
+
+        b.open("div", [("class", "card")])
+        b.open("div", [("class", "table-wrap")])
+        b.open("table", [])
+        b.open("thead", [])
+        b.open("tr", [])
+        b.element("th", [], "Code")
+        b.element("th", [], "Hub Name")
+        b.element("th", [], "City")
+        b.element("th", [("class", "num")], "Occupied / Cap")
+        b.element("th", [("class", "num")], "Avg Wait")
+        b.element("th", [], "Status")
+        b.close("tr")
+        b.close("thead")
+        b.open("tbody", [])
+        for w in store.dataset.warehouses {
+            let st = fleetx.core.warehouse_status_label(w.status)
+            b.open("tr", [])
+            b.element("td", [], w.code)
+            b.element("td", [], w.name)
+            b.element("td", [], "${w.city}, ${w.state}")
+            b.element("td", [("class", "num")], "${w.occupied_units} / ${w.capacity_units}")
+            b.element("td", [("class", "num")], "${w.avg_wait_min} min")
+            b.open("td", [])
+            badge(mut b, st, status_tone(st))
+            b.close("td")
+            b.close("tr")
+        }
+        b.close("tbody")
+        b.close("table")
+        b.close("div")
+        b.close("div")
+    }
+}

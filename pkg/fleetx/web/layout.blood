@@ -1,0 +1,295 @@
+namespace fleetx.web
+
+pub fn nav_link(mut b: html.Buffer, href: str, label: str, active_path: str) {
+    let cls = if active_path == href || (href != "/" && active_path.starts_with("$href/")) {
+        "nav-link active"
+    } else {
+        "nav-link"
+    }
+    b.open("a", [("href", href.clone()), ("class", cls)])
+    b.text(label)
+    b.close("a")
+}
+
+pub fn badge(mut b: html.Buffer, label: str, tone: str) {
+    let cls = "badge badge-$tone"
+    b.open("span", [("class", cls)])
+    b.text(label)
+    b.close("span")
+}
+
+pub fn status_tone(status: str) -> str {
+    match status {
+        "Available" | "Delivered" | "Completed" | "Active" | "Verified" | "Operational" | "Resolved" | "Approved" | "Dispatched" | "Cleared" | "Low" => "success",
+        "In Transit" | "On Duty" | "Out for Delivery" | "Confirmed" | "Picked Up" | "Scheduled" => "info",
+        "Idle" | "Maintenance" | "In Progress" | "Pending" | "Pending Approval" | "Expiring Soon" | "Under Review" | "Investigating" | "Mitigated" | "Near Capacity" | "Medium" | "Moderate" | "Elevated" => "warning",
+        "Delayed" | "Overdue" | "Offline" | "Cancelled" | "Expired" | "Critical" | "High" | "Open" | "Rejected" | "Flagged" | "Confirmed Theft" | "On Hold" => "error",
+        _ => "neutral",
+    }
+}
+
+pub fn kpi_tile(mut b: html.Buffer, label: str, value: str, hint: str) {
+    b.open("div", [("class", "kpi-tile")])
+    b.element("div", [("class", "kpi-label")], label)
+    b.element("div", [("class", "kpi-value")], value)
+    b.element("div", [("class", "kpi-hint")], hint)
+    b.close("div")
+}
+
+pub fn render_app_shell(
+    store: fleetx.data.FleetStore,
+    page_title: str,
+    active_path: str,
+    body_fn: (mut html.Buffer) -> (),
+) -> html.Html {
+    let b = html.Buffer.with_capacity(16384)
+    b.doctype()
+    b.open("html", [("lang", "en")])
+    b.open("head", [])
+    b.void_element("meta", [("charset", "utf-8")])
+    b.void_element("meta", [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
+    b.element("title", [], "$page_title - FleetX")
+    b.void_element("link", [("rel", "icon"), ("href", "/branding/fleetx-mark.svg"), ("type", "image/svg+xml")])
+    b.void_element("link", [("rel", "manifest"), ("href", "/manifest.webmanifest")])
+    b.open("style", [])
+    b.raw_trusted(FLEETX_CSS)
+    b.close("style")
+    b.close("head")
+
+    b.open("body", [])
+    b.open("a", [("href", "#main-content"), ("class", "skip-link")])
+    b.text("Skip to main content")
+    b.close("a")
+
+    b.open("div", [("class", "app-shell")])
+
+    // Sidebar
+    b.open("aside", [("class", "sidebar"), ("aria-label", "Primary navigation")])
+    b.open("div", [("class", "brand-row")])
+    b.open("a", [("href", "/control-tower")])
+    b.raw_trusted(BRAND_WORDMARK_SVG)
+    b.close("a")
+    badge(mut b, "Blood", "info")
+    b.close("div")
+
+    b.element("div", [("class", "nav-group-label")], "Operations")
+    nav_link(mut b, "/control-tower", "Control Tower", active_path)
+    nav_link(mut b, "/dashboard", "Overview", active_path)
+    nav_link(mut b, "/live-fleet", "Live Fleet", active_path)
+    nav_link(mut b, "/dispatch", "Dispatch", active_path)
+    nav_link(mut b, "/shipments", "Shipments", active_path)
+    nav_link(mut b, "/pod", "Proof of Delivery", active_path)
+    nav_link(mut b, "/notifications", "Notifications", active_path)
+
+    b.element("div", [("class", "nav-group-label")], "Fleet & Network")
+    nav_link(mut b, "/vehicles", "Vehicles", active_path)
+    nav_link(mut b, "/drivers", "Drivers", active_path)
+    nav_link(mut b, "/routes", "Routes", active_path)
+    nav_link(mut b, "/route-optimization", "Route Optimizer", active_path)
+    nav_link(mut b, "/maintenance", "Maintenance", active_path)
+    nav_link(mut b, "/fuel", "Fuel & Anomalies", active_path)
+    nav_link(mut b, "/warehouses", "Warehouses", active_path)
+    nav_link(mut b, "/geofencing", "Geofencing", active_path)
+    nav_link(mut b, "/incidents", "Incidents", active_path)
+
+    b.element("div", [("class", "nav-group-label")], "Intelligence & Finance")
+    nav_link(mut b, "/financials", "Financials", active_path)
+    nav_link(mut b, "/analytics", "Analytics", active_path)
+    nav_link(mut b, "/copilot", "FleetX Copilot", active_path)
+    nav_link(mut b, "/simulator", "What-If Simulator", active_path)
+    nav_link(mut b, "/compliance", "Compliance & FASTag", active_path)
+    nav_link(mut b, "/vendors", "Vendors", active_path)
+    nav_link(mut b, "/customer-portal", "Customer Portal", active_path)
+    nav_link(mut b, "/reports", "Reports", active_path)
+
+    b.element("div", [("class", "nav-group-label")], "Workspace")
+    nav_link(mut b, "/organizations", "Organizations", active_path)
+    nav_link(mut b, "/system-health", "System Health", active_path)
+    nav_link(mut b, "/settings", "Settings & RBAC", active_path)
+    nav_link(mut b, "/driver/dashboard", "Driver PWA", active_path)
+
+    b.close("aside")
+
+    // Main column
+    b.open("div", [("class", "main-col")])
+    b.open("header", [("class", "topbar")])
+
+    let active_org = fleetx.data.active_organization(store)
+    b.open("div", [("class", "topbar-group")])
+    badge(mut b, "Simulated Demo Tracking", "info")
+    b.element("span", [("style", "color:var(--text-secondary);font-size:12px")], "Active org: ${active_org.name} (${active_org.id})")
+    b.close("div")
+
+    b.open("div", [("class", "topbar-group")])
+    b.open("form", [("method", "post"), ("action", "/api/organizations/switch"), ("style", "display:inline-flex;gap:6px;align-items:center")])
+    b.element("label", [("for", "org-switch"), ("style", "font-size:12px;color:var(--text-secondary)")], "Switch tenant")
+    b.open("select", [("id", "org-switch"), ("name", "organization_id")])
+    for org in store.organizations {
+        if org.id == store.active_organization_id {
+            b.open("option", [("value", org.id.clone()), ("selected", "selected")])
+        } else {
+            b.open("option", [("value", org.id.clone())])
+        }
+        b.text(org.name)
+        b.close("option")
+    }
+    b.close("select")
+    b.element("button", [("type", "submit"), ("class", "btn")], "Switch")
+    b.close("form")
+
+    b.open("form", [("method", "post"), ("action", "/api/simulate/tick"), ("style", "display:inline")])
+    b.element("button", [("type", "submit"), ("class", "btn btn-primary")], "Advance Demo Tick (${store.simulation_ticks})")
+    b.close("form")
+    b.close("div")
+
+    b.close("header")
+
+    b.open("main", [("id", "main-content"), ("class", "page-body")])
+    body_fn(mut b)
+    b.close("main")
+
+    b.close("div")
+    b.close("div")
+    b.close("body")
+    b.close("html")
+    b.finish()
+}
+
+pub fn render_driver_shell(
+    store: fleetx.data.FleetStore,
+    page_title: str,
+    active_path: str,
+    body_fn: (mut html.Buffer) -> (),
+) -> html.Html {
+    let b = html.Buffer.with_capacity(8192)
+    b.doctype()
+    b.open("html", [("lang", "en")])
+    b.open("head", [])
+    b.void_element("meta", [("charset", "utf-8")])
+    b.void_element("meta", [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
+    b.element("title", [], "$page_title - FleetX Driver")
+    b.void_element("link", [("rel", "manifest"), ("href", "/manifest.webmanifest")])
+    b.open("style", [])
+    b.raw_trusted(FLEETX_CSS)
+    b.close("style")
+    b.close("head")
+    b.open("body", [])
+    b.open("div", [("class", "driver-shell")])
+    b.open("header", [("class", "topbar")])
+    b.open("div", [("class", "topbar-group")])
+    b.element("strong", [("class", "font-heading")], "FleetX Driver PWA")
+    badge(mut b, "Simulated Demo Tracking", "info")
+    b.close("div")
+    b.element("a", [("href", "/control-tower"), ("class", "btn")], "Control Tower")
+    b.close("header")
+
+    b.open("nav", [("class", "driver-nav"), ("aria-label", "Driver navigation")])
+    nav_link(mut b, "/driver/dashboard", "Dashboard", active_path)
+    nav_link(mut b, "/driver/my-vehicle", "Vehicle", active_path)
+    nav_link(mut b, "/driver/my-trips", "Trips", active_path)
+    nav_link(mut b, "/driver/shipments", "Shipments", active_path)
+    nav_link(mut b, "/driver/navigation", "Navigation", active_path)
+    nav_link(mut b, "/driver/proof-of-delivery", "POD", active_path)
+    nav_link(mut b, "/driver/incidents", "Incidents", active_path)
+    nav_link(mut b, "/driver/profile", "Profile", active_path)
+    b.close("nav")
+
+    b.open("main", [("id", "main-content"), ("class", "page-body")])
+    body_fn(mut b)
+    b.close("main")
+    b.close("div")
+    b.close("body")
+    b.close("html")
+    b.finish()
+}
+
+pub fn render_corridor_svg_map(
+    routes: [fleetx.core.FleetRoute],
+    vehicles: [fleetx.core.Vehicle],
+    max_routes: u64,
+) -> html.Html {
+    // Project India bounding box (lat 7.5..24.5, lng 70.0..85.5) into 720x420 SVG
+    let b = html.Buffer.with_capacity(8192)
+    b.open("svg", [
+        ("viewBox", "0 0 720 420"),
+        ("width", "100%"),
+        ("style", "max-height:420px;background:#F4F6F9;border:1px solid #E6EAF0;border-radius:8px"),
+        ("role", "img"),
+        ("aria-label", "Simulated India logistics corridor map"),
+    ])
+    // Corridor polylines
+    let r_lim = if routes.len() < max_routes { routes.len() } else { max_routes }
+    for ri in 0..r_lim {
+        let r = routes[ri]
+        let pts = ""
+        for wp in r.waypoints {
+            let x = std.f64.round(((wp.lng - 70.0) / 15.5) * 680.0 + 20.0).to_i64()
+            let y = std.f64.round((1.0 - (wp.lat - 7.5) / 17.0) * 380.0 + 20.0).to_i64()
+            if !pts.is_empty() {
+                pts.push(" ")
+            }
+            pts.push("$x,$y")
+        }
+        let stroke = if r.status == .Delayed { "#8F2424" } else { "#CBD2DC" }
+        b.void_element("polyline", [
+            ("points", pts),
+            ("fill", "none"),
+            ("stroke", stroke),
+            ("stroke-width", "1.6"),
+        ])
+    }
+    // City hub labels
+    let hubs = fleetx.core.city_hubs()
+    for hi in 0..10u64 {
+        if hi < hubs.len() {
+            let h = hubs[hi]
+            let x = std.f64.round(((h.lng - 70.0) / 15.5) * 680.0 + 20.0).to_i64()
+            let y = std.f64.round((1.0 - (h.lat - 7.5) / 17.0) * 380.0 + 20.0).to_i64()
+            b.void_element("circle", [("cx", "$x"), ("cy", "$y"), ("r", "4"), ("fill", "#172B4D")])
+            b.element("text", [("x", "${x + 6}"), ("y", "${y + 3}"), ("font-size", "10"), ("fill", "#17191C")], h.name)
+        }
+    }
+    // Vehicle pins
+    for v in vehicles {
+        if v.archived_at is .None {
+            let x = std.f64.round(((v.coordinates.lng - 70.0) / 15.5) * 680.0 + 20.0).to_i64()
+            let y = std.f64.round((1.0 - (v.coordinates.lat - 7.5) / 17.0) * 380.0 + 20.0).to_i64()
+            let fill = match v.status {
+                .InTransit => "#172B4D",
+                .Available => "#1D5C43",
+                .Maintenance => "#8F2424",
+                _ => "#646E7D",
+            }
+            b.void_element("circle", [("cx", "$x"), ("cy", "$y"), ("r", "3.2"), ("fill", fill)])
+        }
+    }
+    b.close("svg")
+    b.finish()
+}
+
+pub fn render_monthly_finance_svg(points: [fleetx.intel.MonthlyMarginPoint]) -> html.Html {
+    let b = html.Buffer.with_capacity(2048)
+    b.open("svg", [
+        ("viewBox", "0 0 600 180"),
+        ("width", "100%"),
+        ("style", "max-height:180px;background:#F8F9FB;border:1px solid #E6EAF0;border-radius:8px"),
+        ("role", "img"),
+        ("aria-label", "Monthly revenue and operating expense comparison"),
+    ])
+    let max_val: i64 = 1
+    for p in points {
+        if p.revenue_k > max_val { max_val = p.revenue_k }
+        if p.expense_k > max_val { max_val = p.expense_k }
+    }
+    for i in 0..points.len() {
+        let p = points[i]
+        let base_x = 40 + i.to_i64() * 90
+        let rev_h = std.f64.round((p.revenue_k.to_f64() / max_val.to_f64()) * 110.0).to_i64()
+        let exp_h = std.f64.round((p.expense_k.to_f64() / max_val.to_f64()) * 110.0).to_i64()
+        b.void_element("rect", [("x", "$base_x"), ("y", "${140 - rev_h}"), ("width", "24"), ("height", "$rev_h"), ("rx", "3"), ("fill", "#172B4D")])
+        b.void_element("rect", [("x", "${base_x + 28}"), ("y", "${140 - exp_h}"), ("width", "24"), ("height", "$exp_h"), ("rx", "3"), ("fill", "#9AA0A8")])
+        b.element("text", [("x", "${base_x + 14}"), ("y", "162"), ("font-size", "11"), ("fill", "#646E7D")], p.month)
+    }
+    b.close("svg")
+    b.finish()
+}

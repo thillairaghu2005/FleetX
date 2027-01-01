@@ -1,0 +1,5 @@
+namespace fleetx.data
+
+pub fn ping_data() -> str {
+    "fleetx.data"
+}

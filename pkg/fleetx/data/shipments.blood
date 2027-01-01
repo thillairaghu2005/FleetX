@@ -1,0 +1,312 @@
+namespace fleetx.data
+
+priv fn pick_shipment_status(i: i64) -> fleetx.core.ShipmentStatus {
+    if i < 46 {
+        .InTransit
+    } else if i < 316 {
+        .Delivered
+    } else if i < 362 {
+        .OutForDelivery
+    } else if i < 394 {
+        .PickedUp
+    } else if i < 428 {
+        .Confirmed
+    } else if i < 454 {
+        .Pending
+    } else if i < 486 {
+        .Delayed
+    } else {
+        .Cancelled
+    }
+}
+
+pub fn generate_shipments(
+    mut routes: Vec<fleetx.core.FleetRoute>,
+    mut vehicles: Vec<fleetx.core.Vehicle>,
+    drivers: [fleetx.core.Driver],
+) -> Vec<fleetx.core.Shipment> {
+    let customers: [str; 20] = [
+        "TVS Supply Chain Solutions",
+        "Apollo Tyres Distribution",
+        "Sundaram Fasteners Ltd",
+        "Britannia Regional Depot",
+        "Ashok Leyland Parts Hub",
+        "Biocon Cold Logistics",
+        "Titan Precision Components",
+        "Reliance Retail South",
+        "L&T Construction Materials",
+        "Godrej Consumer Products",
+        "Bosch Mobility India",
+        "ITC Foods Fulfillment",
+        "Dr. Reddy's Pharma Hub",
+        "Crompton Greaves Electricals",
+        "Kirloskar Industrial Supplies",
+        "Dabur South Warehouse",
+        "Hindustan Unilever Depot",
+        "Mahindra Spares Network",
+        "Asian Paints Logistics",
+        "Saint-Gobain Glass India",
+    ]
+    let shipment_types: [fleetx.core.ShipmentType; 7] = [
+        .GeneralFreight,
+        .ColdChain,
+        .ExpressParcel,
+        .IndustrialParts,
+        .FmcgRetail,
+        .Pharmaceuticals,
+        .Electronics,
+    ]
+
+    let rng = fleetx.core.create_rng(4051u32)
+    let transit_indices: Vec<u64> = []
+    for vi in 0..vehicles.len() {
+        if vehicles[vi].status == .InTransit {
+            transit_indices.push(vi)
+        }
+    }
+
+    let out: Vec<fleetx.core.Shipment> = []
+
+    for i in 0i64..500i64 {
+        let id = "SHP-${1001 + i}"
+        let tracking_number = "FX${2026001001 + i}"
+        let status = pick_shipment_status(i)
+
+        let vehicle_idx: Option<u64> = .None
+        let route_idx: u64 = ((i * 3) % routes.len().to_i64()).to_u64()
+
+        if i < 46 && i.to_u64() < transit_indices.len() {
+            let v_idx = transit_indices[i.to_u64()]
+            vehicle_idx = .Some(v_idx)
+            vehicles[v_idx].current_shipment_id = .Some(id.clone())
+            if vehicles[v_idx].current_route_id is .Some(rid) {
+                for ri in 0..routes.len() {
+                    if routes[ri].id == rid {
+                        route_idx = ri
+                        break
+                    }
+                }
+            }
+        } else if status != .Pending && status != .Cancelled {
+            vehicle_idx = .Some(((i * 7) % vehicles.len().to_i64()).to_u64())
+        }
+
+        routes[route_idx].shipment_count += 1
+        let route_id = routes[route_idx].id.clone()
+        let route_origin = routes[route_idx].origin.clone()
+        let route_dest = routes[route_idx].destination.clone()
+        let route_code = routes[route_idx].code.clone()
+        let route_dur = routes[route_idx].estimated_duration_min
+        let mid_stop = if routes[route_idx].stops.len() > 0 {
+            routes[route_idx].stops[0].name.clone()
+        } else {
+            route_origin.clone()
+        }
+
+        let assigned_vehicle_id: Option<str> = if vehicle_idx is .Some(vi) {
+            .Some(vehicles[vi].id.clone())
+        } else {
+            .None
+        }
+        let assigned_plate = if vehicle_idx is .Some(vi) {
+            vehicles[vi].registration_number.clone()
+        } else {
+            ""
+        }
+
+        let assigned_driver_id: Option<str> = if vehicle_idx is .Some(vi) {
+            vehicles[vi].assigned_driver_id.clone()
+        } else if status != .Pending && status != .Cancelled && drivers.len() > 0 {
+            .Some(drivers[(i % drivers.len().to_i64()).to_u64()].id.clone())
+        } else {
+            .None
+        }
+
+        let cust_off = fleetx.core.rng_range_i64(mut rng, 4)
+        let customer_name = customers[((i * 5 + cust_off) % 20).to_u64()]
+        let digits = 9000000000 + fleetx.core.rng_range_i64(mut rng, 900000000)
+        let digits_str = "$digits"
+        let customer_contact = "+91 ${digits_str[0..5]} ${digits_str[5..10]}"
+        let shipment_type = shipment_types[(i % 7).to_u64()]
+        let weight_kg = 250 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 11500.0).to_i64()
+        let value_inr = std.f64.round(weight_kg.to_f64() * (85.0 + fleetx.core.rng_next_f64(mut rng) * 140.0)).to_i64()
+
+        let created_days_ago = if status == .Delivered {
+            4 + fleetx.core.rng_range_i64(mut rng, 82)
+        } else if status == .Cancelled {
+            10 + fleetx.core.rng_range_i64(mut rng, 65)
+        } else {
+            1 + fleetx.core.rng_range_i64(mut rng, 6)
+        }
+
+        let raw_transit = std.f64.round(route_dur.to_f64() / 420.0).to_i64()
+        let transit_days = if raw_transit > 1 { raw_transit } else { 1 }
+        let expected_days_ago = created_days_ago - transit_days
+        let is_late = status == .Delayed || (status == .Delivered && fleetx.core.rng_next_f64(mut rng) < 0.11)
+
+        let actual_delivery_date: Option<str> = if status == .Delivered {
+            let late_offset = if is_late { 1 + fleetx.core.rng_range_i64(mut rng, 2) } else { 0 }
+            .Some(fleetx.core.days_ago_iso(expected_days_ago - late_offset, -20))
+        } else {
+            .None
+        }
+
+        let created_date = fleetx.core.days_ago_iso(created_days_ago, -80)
+        let expected_delivery_date = fleetx.core.days_ago_iso(expected_days_ago, 60)
+
+        let timeline: Vec<fleetx.core.ShipmentTimelineEvent> = [
+            fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV1",
+                previous_status: .None,
+                status: .Pending,
+                location: "$route_origin Dispatch Hub",
+                timestamp_iso: created_date.clone(),
+                actor: "Dispatch System",
+                note: "Shipment order created and queued for dispatch.",
+            },
+        ]
+
+        if status != .Pending {
+            timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV2",
+                previous_status: .Some(.Pending),
+                status: .Confirmed,
+                location: "$route_origin Dispatch Hub",
+                timestamp_iso: fleetx.core.days_ago_iso(created_days_ago, -50),
+                actor: "Dispatch Desk",
+                note: "Vehicle allocation confirmed and manifest verified.",
+            })
+        }
+
+        let past_pickup = status == .PickedUp || status == .InTransit || status == .OutForDelivery || status == .Delivered || status == .Delayed
+        if past_pickup {
+            let plate_note = if assigned_plate.is_empty() { "" } else { " onto $assigned_plate" }
+            timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV3",
+                previous_status: .Some(.Confirmed),
+                status: .PickedUp,
+                location: "$route_origin Loading Bay",
+                timestamp_iso: fleetx.core.days_ago_iso(created_days_ago, -10),
+                actor: "Loading Supervisor",
+                note: "Cargo loaded$plate_note.",
+            })
+        }
+
+        let past_transit = status == .InTransit || status == .OutForDelivery || status == .Delivered || status == .Delayed
+        if past_transit {
+            let t_days = if created_days_ago > 1 { created_days_ago - 1 } else { 0 }
+            timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV4",
+                previous_status: .Some(.PickedUp),
+                status: .InTransit,
+                location: mid_stop.clone(),
+                timestamp_iso: fleetx.core.days_ago_iso(t_days, 20),
+                actor: "Corridor Telemetry",
+                note: "Cleared checkpoint along $route_code corridor.",
+            })
+        }
+
+        if status == .Delayed {
+            timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV5",
+                previous_status: .Some(.InTransit),
+                status: .Delayed,
+                location: mid_stop.clone(),
+                timestamp_iso: fleetx.core.days_ago_iso(0, -30),
+                actor: "Control Tower",
+                note: "Delay logged due to corridor congestion and dock wait time.",
+            })
+        }
+
+        if status == .OutForDelivery || status == .Delivered {
+            let ofd_days = if expected_days_ago > 0 { expected_days_ago } else { 0 }
+            timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV5",
+                previous_status: .Some(.InTransit),
+                status: .OutForDelivery,
+                location: "$route_dest Terminal",
+                timestamp_iso: fleetx.core.days_ago_iso(ofd_days, -40),
+                actor: "Terminal Hub",
+                note: "Dispatched for final consignee handover.",
+            })
+        }
+
+        if status == .Delivered {
+            if actual_delivery_date is .Some(del_iso) {
+                timeline.push(fleetx.core.ShipmentTimelineEvent {
+                    id: "$id-EV6",
+                    previous_status: .Some(.OutForDelivery),
+                    status: .Delivered,
+                    location: "$route_dest Consignee Dock",
+                    timestamp_iso: del_iso.clone(),
+                    actor: "Consignee Dock",
+                    note: if is_late { "Delivered past scheduled window; POD signed." } else { "Delivered on schedule; digital POD captured." },
+                })
+            }
+        }
+
+        if status == .Cancelled {
+            let c_days = if created_days_ago > 1 { created_days_ago - 1 } else { 0 }
+            timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV3",
+                previous_status: .Some(.Confirmed),
+                status: .Cancelled,
+                location: "$route_origin Dispatch Hub",
+                timestamp_iso: fleetx.core.days_ago_iso(c_days, 10),
+                actor: "Customer Desk",
+                note: "Order cancelled by consignee prior to pickup.",
+            })
+        }
+
+        let on_time: Option<bool> = if status == .Delivered {
+            .Some(!is_late)
+        } else if status == .Delayed {
+            .Some(false)
+        } else {
+            .None
+        }
+
+        let priority: fleetx.core.ShipmentPriority = if status == .Delayed || i % 7 == 0 {
+            .Priority
+        } else if i % 3 == 0 {
+            .Express
+        } else {
+            .Standard
+        }
+
+        let last_note = timeline[timeline.len() - 1].note.clone()
+        let last_ts = timeline[timeline.len() - 1].timestamp_iso.clone()
+
+        out.push(fleetx.core.Shipment {
+            id: id.clone(),
+            organization_id: "ORG-DEMO",
+            shipment_number: id.clone(),
+            tracking_number: move tracking_number,
+            origin: move route_origin,
+            destination: move route_dest,
+            customer_name: customer_name.clone(),
+            customer_contact: move customer_contact,
+            assigned_vehicle_id: move assigned_vehicle_id,
+            assigned_driver_id: move assigned_driver_id,
+            route_id: move route_id,
+            weight_kg,
+            shipment_type,
+            priority,
+            value_inr,
+            created_date: created_date.clone(),
+            expected_delivery_date: move expected_delivery_date,
+            actual_delivery_date: move actual_delivery_date,
+            status,
+            on_time,
+            delivery_notes: move last_note,
+            timeline: move timeline,
+            created_at: move created_date,
+            updated_at: move last_ts,
+            created_by: "System Seed",
+            updated_by: "System Seed",
+            archived_at: .None,
+        })
+    }
+
+    out
+}

@@ -1,0 +1,142 @@
+namespace fleetx.data
+
+priv struct RouteSpec {
+    pub origin: str
+    pub stops: Vec<str>
+    pub destination: str
+    pub corridor: str
+}
+
+priv fn route_specs() -> Vec<RouteSpec> {
+    [
+        RouteSpec { origin: "Chennai", stops: ["Vellore", "Hosur"], destination: "Bengaluru", corridor: "NH-48 Express" },
+        RouteSpec { origin: "Bengaluru", stops: ["Hosur", "Vellore"], destination: "Chennai", corridor: "NH-48 Return" },
+        RouteSpec { origin: "Chennai", stops: ["Nellore", "Vijayawada"], destination: "Hyderabad", corridor: "Coastal-Deccan" },
+        RouteSpec { origin: "Hyderabad", stops: ["Kurnool"], destination: "Bengaluru", corridor: "NH-44 South" },
+        RouteSpec { origin: "Bengaluru", stops: ["Kurnool"], destination: "Hyderabad", corridor: "NH-44 North" },
+        RouteSpec { origin: "Chennai", stops: ["Puducherry", "Tiruchirappalli"], destination: "Madurai", corridor: "Delta Corridor" },
+        RouteSpec { origin: "Chennai", stops: ["Vellore", "Salem", "Erode"], destination: "Coimbatore", corridor: "Kongu Trunk" },
+        RouteSpec { origin: "Coimbatore", stops: ["Erode", "Salem", "Hosur"], destination: "Bengaluru", corridor: "West-TN Link" },
+        RouteSpec { origin: "Coimbatore", stops: [], destination: "Kochi", corridor: "NH-544 Malnad" },
+        RouteSpec { origin: "Kochi", stops: [], destination: "Thiruvananthapuram", corridor: "Kerala Coastal" },
+        RouteSpec { origin: "Bengaluru", stops: [], destination: "Mysuru", corridor: "Expressway" },
+        RouteSpec { origin: "Mysuru", stops: ["Erode"], destination: "Coimbatore", corridor: "Nilgiri Bypass" },
+        RouteSpec { origin: "Chennai", stops: ["Nellore"], destination: "Vijayawada", corridor: "NH-16 Freight" },
+        RouteSpec { origin: "Vijayawada", stops: [], destination: "Visakhapatnam", corridor: "Vizag Port Line" },
+        RouteSpec { origin: "Hyderabad", stops: ["Vijayawada"], destination: "Visakhapatnam", corridor: "NH-65 East" },
+        RouteSpec { origin: "Mumbai", stops: [], destination: "Pune", corridor: "Expressway Freight" },
+        RouteSpec { origin: "Pune", stops: ["Hubballi"], destination: "Bengaluru", corridor: "NH-48 South" },
+        RouteSpec { origin: "Bengaluru", stops: ["Hubballi", "Pune"], destination: "Mumbai", corridor: "NH-48 North" },
+        RouteSpec { origin: "Mumbai", stops: ["Surat"], destination: "Ahmedabad", corridor: "West Industrial" },
+        RouteSpec { origin: "Pune", stops: [], destination: "Nashik", corridor: "Sahyadri Link" },
+        RouteSpec { origin: "Hyderabad", stops: [], destination: "Nagpur", corridor: "NH-44 Central" },
+        RouteSpec { origin: "Nagpur", stops: ["Nashik"], destination: "Mumbai", corridor: "Samruddhi Line" },
+        RouteSpec { origin: "Hyderabad", stops: [], destination: "Warangal", corridor: "Telangana Loop" },
+        RouteSpec { origin: "Chennai", stops: [], destination: "Tirupati", corridor: "Cross-Border Shuttle" },
+        RouteSpec { origin: "Tirupati", stops: ["Vellore"], destination: "Bengaluru", corridor: "Temple Belt" },
+        RouteSpec { origin: "Madurai", stops: ["Tiruchirappalli"], destination: "Coimbatore", corridor: "South-West Arc" },
+        RouteSpec { origin: "Madurai", stops: [], destination: "Thiruvananthapuram", corridor: "Southern Tip" },
+        RouteSpec { origin: "Tiruchirappalli", stops: ["Salem"], destination: "Hosur", corridor: "Interior TN" },
+        RouteSpec { origin: "Bengaluru", stops: [], destination: "Mangaluru", corridor: "Ghat Freight" },
+        RouteSpec { origin: "Mangaluru", stops: [], destination: "Kochi", corridor: "NH-66 Coastal" },
+        RouteSpec { origin: "Pune", stops: [], destination: "Hyderabad", corridor: "NH-65 Deccan" },
+        RouteSpec { origin: "Ahmedabad", stops: ["Surat"], destination: "Mumbai", corridor: "GJ-MH Return" },
+        RouteSpec { origin: "Chennai", stops: [], destination: "Puducherry", corridor: "ECR Shuttle" },
+        RouteSpec { origin: "Chennai", stops: [], destination: "Vellore", corridor: "Leather Belt" },
+        RouteSpec { origin: "Bengaluru", stops: [], destination: "Hosur", corridor: "Auto Cluster" },
+        RouteSpec { origin: "Salem", stops: [], destination: "Erode", corridor: "Textile Loop" },
+        RouteSpec { origin: "Coimbatore", stops: [], destination: "Salem", corridor: "NH-544 East" },
+        RouteSpec { origin: "Vijayawada", stops: [], destination: "Hyderabad", corridor: "NH-65 West" },
+        RouteSpec { origin: "Visakhapatnam", stops: ["Vijayawada", "Nellore"], destination: "Chennai", corridor: "NH-16 South" },
+        RouteSpec { origin: "Mumbai", stops: ["Pune"], destination: "Hyderabad", corridor: "BOM-HYD Trunk" },
+        RouteSpec { origin: "Nagpur", stops: ["Hyderabad"], destination: "Bengaluru", corridor: "Central Spine" },
+        RouteSpec { origin: "Ahmedabad", stops: ["Pune"], destination: "Bengaluru", corridor: "Long Haul West" },
+        RouteSpec { origin: "Kochi", stops: ["Coimbatore", "Salem"], destination: "Chennai", corridor: "KL-TN Direct" },
+        RouteSpec { origin: "Madurai", stops: ["Tiruchirappalli", "Puducherry"], destination: "Chennai", corridor: "South-North TN" },
+        RouteSpec { origin: "Hosur", stops: ["Salem"], destination: "Coimbatore", corridor: "EV Corridor" },
+        RouteSpec { origin: "Nellore", stops: [], destination: "Tirupati", corridor: "AP Coastal Spur" },
+        RouteSpec { origin: "Hubballi", stops: [], destination: "Mangaluru", corridor: "Malnad Connector" },
+        RouteSpec { origin: "Warangal", stops: ["Vijayawada"], destination: "Visakhapatnam", corridor: "East Telangana" },
+        RouteSpec { origin: "Surat", stops: ["Nashik"], destination: "Pune", corridor: "Bypass Corridor" },
+        RouteSpec { origin: "Thiruvananthapuram", stops: ["Kochi"], destination: "Coimbatore", corridor: "Malabar Return" },
+    ]
+}
+
+pub fn generate_routes() -> Vec<fleetx.core.FleetRoute> {
+    let rng = fleetx.core.create_rng(1004u32)
+    let specs = route_specs()
+    let out: Vec<fleetx.core.FleetRoute> = []
+
+    for i in 0..specs.len() {
+        let spec = specs[i]
+        let idx = i.to_i64() + 1
+        let id = "RT-${fleetx.core.pad3(idx)}"
+        let origin_city = fleetx.core.find_city(spec.origin)
+        let dest_city = fleetx.core.find_city(spec.destination)
+
+        let controls: Vec<fleetx.core.LatLng> = [
+            fleetx.core.LatLng { lat: origin_city.lat, lng: origin_city.lng },
+        ]
+        let stop_cities: Vec<fleetx.core.CityHub> = []
+        for s_name in spec.stops {
+            let sc = fleetx.core.find_city(s_name)
+            controls.push(fleetx.core.LatLng { lat: sc.lat, lng: sc.lng })
+            stop_cities.push(move sc)
+        }
+        controls.push(fleetx.core.LatLng { lat: dest_city.lat, lng: dest_city.lng })
+
+        let bias = 0.06 + fleetx.core.rng_next_f64(mut rng) * 0.05
+        let waypoints = fleetx.core.build_corridor_waypoints(controls.view_of(), 8, bias)
+        let poly_km = fleetx.core.polyline_length_km(waypoints.view_of())
+        let total_distance_km = if poly_km > 48 { poly_km } else { 48 }
+        let avg_speed = 46 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 14.0).to_i64()
+        let estimated_duration_min = std.f64.round((total_distance_km.to_f64() / avg_speed.to_f64()) * 60.0).to_i64()
+        let actual_distance_km = std.f64.round(total_distance_km.to_f64() * (0.98 + fleetx.core.rng_next_f64(mut rng) * 0.07)).to_i64()
+
+        let stop_list: Vec<fleetx.core.RouteStop> = []
+        let sc_len = stop_cities.len()
+        for j in 0..sc_len {
+            let frac = (j + 1).to_f64() / (sc_len + 1).to_f64()
+            let sc = stop_cities[j]
+            stop_list.push(fleetx.core.RouteStop {
+                name: sc.name.clone(),
+                coordinates: fleetx.core.LatLng { lat: sc.lat, lng: sc.lng },
+                distance_from_start_km: std.f64.round(total_distance_km.to_f64() * frac).to_i64(),
+                eta_offset_minutes: std.f64.round(estimated_duration_min.to_f64() * frac).to_i64(),
+            })
+        }
+
+        let roll = fleetx.core.rng_next_f64(mut rng)
+        let status: fleetx.core.RouteStatus = if roll > 0.88 {
+            .Delayed
+        } else if roll > 0.78 {
+            .Scheduled
+        } else if roll > 0.68 {
+            .Completed
+        } else {
+            .Active
+        }
+
+        let on_time_rate = fleetx.core.round_1_decimal(84.0 + fleetx.core.rng_next_f64(mut rng) * 15.0)
+        out.push(fleetx.core.FleetRoute {
+            id,
+            name: "${spec.origin} to ${spec.destination}",
+            code: "${origin_city.code}-${dest_city.code}-${fleetx.core.pad2(idx)}",
+            origin: spec.origin.clone(),
+            destination: spec.destination.clone(),
+            corridor: spec.corridor.clone(),
+            stops: move stop_list,
+            waypoints: move waypoints,
+            total_distance_km,
+            actual_distance_km,
+            estimated_duration_min,
+            assigned_vehicle_ids: [],
+            assigned_driver_ids: [],
+            shipment_count: 0,
+            on_time_rate_pct: on_time_rate,
+            status,
+        })
+    }
+
+    out
+}

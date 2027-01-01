@@ -1,0 +1,186 @@
+namespace fleetx.data
+
+priv struct VehicleCatalogItem {
+    pub vehicle_type: fleetx.core.VehicleType
+    pub manufacturer: str
+    pub model: str
+    pub capacity_kg: i64
+    pub fuel_primary: fleetx.core.FuelType
+    pub fuel_secondary: fleetx.core.FuelType
+    pub eff_min: f64
+    pub eff_max: f64
+}
+
+priv fn vehicle_catalog() -> Vec<VehicleCatalogItem> {
+    [
+        VehicleCatalogItem { vehicle_type: .Heavy, manufacturer: "Tata Motors", model: "Prima 5530.S", capacity_kg: 35000, fuel_primary: .Diesel, fuel_secondary: .Diesel, eff_min: 3.2, eff_max: 4.4 },
+        VehicleCatalogItem { vehicle_type: .Heavy, manufacturer: "BharatBenz", model: "4828TT", capacity_kg: 32000, fuel_primary: .Diesel, fuel_secondary: .Diesel, eff_min: 3.4, eff_max: 4.6 },
+        VehicleCatalogItem { vehicle_type: .Truck, manufacturer: "Ashok Leyland", model: "Boss 1415", capacity_kg: 14000, fuel_primary: .Diesel, fuel_secondary: .CNG, eff_min: 5.5, eff_max: 7.2 },
+        VehicleCatalogItem { vehicle_type: .Truck, manufacturer: "Eicher", model: "Pro 3015", capacity_kg: 15000, fuel_primary: .Diesel, fuel_secondary: .Diesel, eff_min: 5.8, eff_max: 7.4 },
+        VehicleCatalogItem { vehicle_type: .Truck, manufacturer: "Tata Motors", model: "LPT 1618", capacity_kg: 16200, fuel_primary: .Diesel, fuel_secondary: .CNG, eff_min: 5.2, eff_max: 6.8 },
+        VehicleCatalogItem { vehicle_type: .LightCommercial, manufacturer: "Mahindra", model: "Bolero Pik-Up", capacity_kg: 1700, fuel_primary: .Diesel, fuel_secondary: .CNG, eff_min: 12.5, eff_max: 16.0 },
+        VehicleCatalogItem { vehicle_type: .LightCommercial, manufacturer: "Ashok Leyland", model: "Dost Strong", capacity_kg: 1500, fuel_primary: .Diesel, fuel_secondary: .Diesel, eff_min: 13.0, eff_max: 16.5 },
+        VehicleCatalogItem { vehicle_type: .Van, manufacturer: "Force Motors", model: "Traveller Delivery", capacity_kg: 2400, fuel_primary: .Diesel, fuel_secondary: .Petrol, eff_min: 10.5, eff_max: 13.8 },
+        VehicleCatalogItem { vehicle_type: .Van, manufacturer: "Maruti Suzuki", model: "Super Carry", capacity_kg: 740, fuel_primary: .Petrol, fuel_secondary: .CNG, eff_min: 16.0, eff_max: 21.0 },
+        VehicleCatalogItem { vehicle_type: .Delivery, manufacturer: "Tata Motors", model: "Ace EV", capacity_kg: 600, fuel_primary: .Electric, fuel_secondary: .Electric, eff_min: 18.0, eff_max: 23.0 },
+        VehicleCatalogItem { vehicle_type: .Delivery, manufacturer: "Mahindra", model: "Zor Grand EV", capacity_kg: 550, fuel_primary: .Electric, fuel_secondary: .Electric, eff_min: 19.0, eff_max: 24.5 },
+        VehicleCatalogItem { vehicle_type: .Delivery, manufacturer: "Tata Motors", model: "Intra V30", capacity_kg: 1300, fuel_primary: .Diesel, fuel_secondary: .Petrol, eff_min: 13.2, eff_max: 16.4 },
+    ]
+}
+
+priv fn vehicle_status_for_index(i: i64) -> fleetx.core.VehicleStatus {
+    if i < 46 {
+        .InTransit
+    } else if i < 60 {
+        .Idle
+    } else if i < 82 {
+        .Available
+    } else if i < 94 {
+        .Maintenance
+    } else {
+        .Offline
+    }
+}
+
+pub fn generate_vehicles(
+    mut routes: Vec<fleetx.core.FleetRoute>,
+    mut drivers: Vec<fleetx.core.Driver>,
+) -> Vec<fleetx.core.Vehicle> {
+    let state_rtos: [str; 14] = [
+        "TN-01", "TN-09", "TN-22", "TN-38", "KA-01", "KA-03", "KA-51",
+        "TS-09", "TS-07", "AP-16", "MH-04", "MH-12", "KL-07", "GJ-01",
+    ]
+    let letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    let catalog = vehicle_catalog()
+    let rng = fleetx.core.create_rng(3019u32)
+    let out: Vec<fleetx.core.Vehicle> = []
+
+    for i in 0i64..100i64 {
+        let id = "VH-${fleetx.core.pad3(i + 1)}"
+        let cat = catalog[(i % catalog.len().to_i64()).to_u64()]
+        let fuel_type = if i % 2 == 0 { cat.fuel_primary } else { cat.fuel_secondary }
+        let status = vehicle_status_for_index(i)
+
+        let rto = state_rtos[(i % 14).to_u64()]
+        let l1_idx = ((i * 3) % letters.len().to_i64()).to_u64()
+        let l2_idx = ((i * 7 + 5) % letters.len().to_i64()).to_u64()
+        let l1 = letters[l1_idx..(l1_idx + 1)]
+        let l2 = letters[l2_idx..(l2_idx + 1)]
+        let num = 1040 + ((i * 89) % 8900)
+        let registration_number = "$rto-$l1$l2-$num"
+
+        let route_idx = (i % routes.len().to_i64()).to_u64()
+        let route = routes[route_idx]
+
+        let driver_id: Option<str> = if i < drivers.len().to_i64() {
+            let d = drivers[i.to_u64()]
+            d.assigned_vehicle_id = .Some(id.clone())
+            .Some(d.id.clone())
+        } else {
+            .None
+        }
+
+        let is_moving = status == .InTransit
+        let progress = if is_moving {
+            fleetx.core.round_2_decimals(0.08 + fleetx.core.rng_next_f64(mut rng) * 0.78)
+        } else if status == .Idle {
+            fleetx.core.round_2_decimals(0.15 + fleetx.core.rng_next_f64(mut rng) * 0.6)
+        } else {
+            0.0
+        }
+
+        let sampled = fleetx.core.sample_along_waypoints(route.waypoints.view_of(), progress)
+        let speed_kmh = if is_moving {
+            38 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 38.0).to_i64()
+        } else {
+            0
+        }
+        let fuel_level_pct = if status == .Maintenance {
+            20 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 45.0).to_i64()
+        } else {
+            24 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 72.0).to_i64()
+        }
+
+        let remaining_km = (1.0 - progress) * route.total_distance_km.to_f64()
+        let eta_iso: Option<str> = if is_moving {
+            let speed_eff = if speed_kmh > 32 { speed_kmh } else { 32 }
+            let raw_mins = std.f64.round((remaining_km / speed_eff.to_f64()) * 60.0).to_i64()
+            let mins = if raw_mins > 18 { raw_mins } else { 18 }
+            .Some(fleetx.core.epoch_sec_to_iso(fleetx.core.DEMO_NOW_EPOCH_SEC + mins * 60))
+        } else {
+            .None
+        }
+
+        let year = 2019 + (i % 8)
+        let mileage_km = 18500 + std.f64.round((2026 - year).to_f64() * 28000.0 + fleetx.core.rng_next_f64(mut rng) * 24000.0).to_i64()
+        let avg_eff = fleetx.core.round_1_decimal(cat.eff_min + fleetx.core.rng_next_f64(mut rng) * (cat.eff_max - cat.eff_min))
+
+        let current_location_name = if is_moving {
+            if route.stops.len() > 0 && progress > 0.35 && progress < 0.72 {
+                "Near ${route.stops[0].name}"
+            } else {
+                "En route to ${route.destination}"
+            }
+        } else if status == .Maintenance {
+            "${route.origin} Service Bay"
+        } else {
+            route.origin.clone()
+        }
+
+        let last_service_days = 18 + fleetx.core.rng_range_i64(mut rng, 145)
+        let next_service_days = if status == .Maintenance {
+            -fleetx.core.rng_range_i64(mut rng, 5)
+        } else {
+            12 + fleetx.core.rng_range_i64(mut rng, 90)
+        }
+
+        if status == .InTransit || status == .Idle || status == .Available {
+            route.assigned_vehicle_ids.push(id.clone())
+            if driver_id is .Some(did) {
+                if !route.assigned_driver_ids.contains(did) {
+                    route.assigned_driver_ids.push(did.clone())
+                }
+            }
+        }
+
+        let last_service_iso = fleetx.core.days_ago_iso(last_service_days, 0)
+        let next_service_iso = fleetx.core.epoch_sec_to_iso(fleetx.core.DEMO_NOW_EPOCH_SEC + next_service_days * 86400)
+        let updated_iso = fleetx.core.days_ago_iso(0, -(fleetx.core.rng_range_i64(mut rng, 4)))
+
+        out.push(fleetx.core.Vehicle {
+            id: id.clone(),
+            organization_id: "ORG-DEMO",
+            vehicle_number: id.clone(),
+            registration_number: move registration_number,
+            vehicle_type: cat.vehicle_type,
+            manufacturer: cat.manufacturer.clone(),
+            model: cat.model.clone(),
+            year,
+            fuel_type,
+            capacity_kg: cat.capacity_kg,
+            assigned_driver_id: move driver_id,
+            current_route_id: .Some(route.id.clone()),
+            current_shipment_id: .None,
+            current_location_name: move current_location_name,
+            coordinates: sampled.coordinates,
+            heading: sampled.heading,
+            speed_kmh,
+            route_progress: progress,
+            status,
+            fuel_level_pct,
+            mileage_km,
+            avg_efficiency_km_per_l: avg_eff,
+            last_service_date: last_service_iso.clone(),
+            next_service_date: move next_service_iso,
+            eta_iso: move eta_iso,
+            last_updated_iso: updated_iso.clone(),
+            created_at: move last_service_iso,
+            updated_at: move updated_iso,
+            created_by: "System Seed",
+            updated_by: "System Seed",
+            archived_at: .None,
+        })
+    }
+
+    out
+}

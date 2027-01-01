@@ -1,0 +1,8 @@
+Package {
+    name: "fleetx.data"
+    version: "3.0.0"
+    caps: []
+    deps: [
+        Dep { name: "fleetx.core", caps: [] }
+    ]
+}

@@ -1,0 +1,56 @@
+namespace fleetx.intel
+
+pub fn build_stress_fleet(
+    target_count: u64,
+    base_vehicles: [fleetx.core.Vehicle],
+    routes: [fleetx.core.FleetRoute],
+) -> Vec<fleetx.core.Vehicle> {
+    let out: Vec<fleetx.core.Vehicle> = []
+    if base_vehicles.is_empty() || routes.is_empty() {
+        return out
+    }
+    for i in 0..target_count {
+        let base = base_vehicles[i % base_vehicles.len()]
+        let route = routes[i % routes.len()]
+        let prog = fleetx.core.round_2_decimals(((i * 13) % 90).to_f64() / 100.0)
+        let sampled = fleetx.core.sample_along_waypoints(route.waypoints.view_of(), prog)
+        let idx_num = i.to_i64() + 1
+        let id = "STR-${fleetx.core.pad4(idx_num)}"
+        let plate_num = 1000 + ((i.to_i64() * 7) % 8999)
+        let cloned = fleetx.core.Vehicle {
+            id: id.clone(),
+            organization_id: base.organization_id.clone(),
+            vehicle_number: id.clone(),
+            registration_number: "TN-${fleetx.core.pad2(1 + (i.to_i64() % 90))}-ST-$plate_num",
+            vehicle_type: base.vehicle_type,
+            manufacturer: base.manufacturer.clone(),
+            model: base.model.clone(),
+            year: base.year,
+            fuel_type: base.fuel_type,
+            capacity_kg: base.capacity_kg,
+            assigned_driver_id: base.assigned_driver_id.clone(),
+            current_route_id: .Some(route.id.clone()),
+            current_shipment_id: base.current_shipment_id.clone(),
+            current_location_name: base.current_location_name.clone(),
+            coordinates: sampled.coordinates,
+            heading: sampled.heading,
+            speed_kmh: base.speed_kmh,
+            route_progress: prog,
+            status: base.status,
+            fuel_level_pct: base.fuel_level_pct,
+            mileage_km: base.mileage_km,
+            avg_efficiency_km_per_l: base.avg_efficiency_km_per_l,
+            last_service_date: base.last_service_date.clone(),
+            next_service_date: base.next_service_date.clone(),
+            eta_iso: base.eta_iso.clone(),
+            last_updated_iso: base.last_updated_iso.clone(),
+            created_at: base.created_at.clone(),
+            updated_at: base.updated_at.clone(),
+            created_by: base.created_by.clone(),
+            updated_by: base.updated_by.clone(),
+            archived_at: .None,
+        }
+        out.push(move cloned)
+    }
+    out
+}

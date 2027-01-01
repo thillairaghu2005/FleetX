@@ -1,0 +1,84 @@
+namespace fleetx.data
+
+test "initial dataset maintains exact FleetX record counts and passes integrity audit" {
+    let ds = create_initial_dataset()
+    assert ds.vehicles.len() == 100
+    assert ds.drivers.len() == 75
+    assert ds.shipments.len() == 500
+    assert ds.routes.len() == 50
+    assert ds.maintenance.len() == 80
+    assert ds.fuel.len() == 240
+
+    let report = fleetx.core.audit_integrity(
+        ds.vehicles.view_of(),
+        ds.drivers.view_of(),
+        ds.shipments.view_of(),
+        ds.routes.view_of(),
+        ds.maintenance.view_of(),
+        ds.fuel.view_of(),
+        ds.dispatches.view_of(),
+        ds.proofs_of_delivery.view_of(),
+        ds.incidents.len(),
+        ds.compliance_docs.len(),
+    )
+    assert report.healthy
+    assert report.error_count == 0
+}
+
+test "multi-tenant store seeds 3 orgs with exact isolated counts" {
+    let store = create_initial_store()
+    assert store.organizations.len() == 3
+    assert active_vehicles(store).len() == 100
+    assert active_shipments(store).len() == 500
+
+    assert switch_organization(mut store, "ORG-CHN-EXP") is .Ok(())
+    assert active_vehicles(store).len() == 25
+    assert active_shipments(store).len() == 80
+
+    assert switch_organization(mut store, "ORG-SOUTH-CRG") is .Ok(())
+    assert active_vehicles(store).len() == 40
+    assert active_shipments(store).len() == 120
+}
+
+test "vehicle uniqueness per org, shipment transitions, and event bus dedup" {
+    let store = create_initial_store()
+    let chn_first_plate = (store.vehicles_by_org.get("ORG-CHN-EXP") ?? [])[0].registration_number.clone()
+
+    assert switch_organization(mut store, "ORG-CHN-EXP") is .Ok(())
+    let dup = create_vehicle_in_active_org(mut store, chn_first_plate, .Truck, "Tata", "LPT", .Diesel, 14000, "RT-001")
+    assert dup is .Err(_)
+
+    // Same plate allowed in a different org
+    assert switch_organization(mut store, "ORG-SOUTH-CRG") is .Ok(())
+    let ok_other = create_vehicle_in_active_org(mut store, chn_first_plate, .Truck, "Tata", "LPT", .Diesel, 14000, "RT-001")
+    assert ok_other is .Ok(_)
+
+    // Shipment creation + transition
+    let created = create_shipment_in_active_org(
+        mut store, "Biocon Pharma", "+91 98401 22334", "RT-001", .None, 1200, 180000, .ColdChain, .Priority
+    )
+    assert created is .Ok(_)
+    let shp = match created {
+        .Ok(s) => s,
+        .Err(_) => return,
+    }
+    let tr1 = transition_shipment_in_active_org(mut store, shp.id, .Confirmed, "Confirmed bay")
+    assert tr1 is .Ok(_)
+    let bad = transition_shipment_in_active_org(mut store, shp.id, .Delivered, "Skip steps")
+    assert bad is .Err(_)
+
+    // Event deduplication & simulation tick
+    let ev = RealtimeEvent {
+        event_id: "EV-9001",
+        event_type: "vehicle.location.updated",
+        entity_id: "VH-001",
+        organization_id: "ORG-DEMO",
+        timestamp: fleetx.core.DEMO_NOW_ISO,
+        schema_version: "1.0",
+        simulated: true,
+        summary: "Simulated speed 55 km/h",
+    }
+    assert publish_event(mut store, ev)
+    assert !publish_event(mut store, ev)
+    assert tick_simulation(mut store) > 0
+}

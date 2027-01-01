@@ -1,0 +1,773 @@
+namespace fleetx.data
+
+pub fn generate_notifications(
+    shipments: [fleetx.core.Shipment],
+    maintenance: [fleetx.core.MaintenanceRecord],
+    vehicles: [fleetx.core.Vehicle],
+) -> Vec<fleetx.core.FleetNotification> {
+    let list: Vec<fleetx.core.FleetNotification> = []
+
+    let m_count: i64 = 0
+    for m in maintenance {
+        if m.status == .Overdue && m_count < 3 {
+            let idx = m_count + 1
+            list.push(fleetx.core.FleetNotification {
+                id: "NTF-MNT-$idx",
+                category: .Maintenance,
+                severity: .High,
+                title: "Overdue service: ${fleetx.core.maintenance_type_label(m.maintenance_type)}",
+                description: "${m.vehicle_id} requires attention at ${m.service_provider}.",
+                timestamp_iso: fleetx.core.days_ago_iso(0, -idx * 14),
+                read: m_count > 1,
+                acknowledged: false,
+                resolved: false,
+                href: "/maintenance",
+            })
+            m_count += 1
+        }
+    }
+
+    let s_count: i64 = 0
+    for s in shipments {
+        if s.status == .Delayed && s_count < 3 {
+            let idx = s_count + 1
+            list.push(fleetx.core.FleetNotification {
+                id: "NTF-SHP-$idx",
+                category: .Shipment,
+                severity: .Critical,
+                title: "Shipment ${s.id} delayed",
+                description: "${s.origin} to ${s.destination} for ${s.customer_name}.",
+                timestamp_iso: fleetx.core.days_ago_iso(0, -idx * 11),
+                read: s_count == 2,
+                acknowledged: false,
+                resolved: false,
+                href: "/shipments/${s.id}",
+            })
+            s_count += 1
+        }
+    }
+
+    let f_count: i64 = 0
+    for v in vehicles {
+        if v.fuel_level_pct < 30 && f_count < 2 {
+            let idx = f_count + 1
+            list.push(fleetx.core.FleetNotification {
+                id: "NTF-FUL-$idx",
+                category: .Fuel,
+                severity: .Medium,
+                title: "Low fuel warning on ${v.registration_number}",
+                description: "Reported at ${v.fuel_level_pct}% near ${v.current_location_name}.",
+                timestamp_iso: fleetx.core.days_ago_iso(0, -idx * 32),
+                read: f_count == 1,
+                acknowledged: true,
+                resolved: false,
+                href: "/vehicles/${v.id}",
+            })
+            f_count += 1
+        }
+    }
+
+    list.push(fleetx.core.FleetNotification {
+        id: "NTF-SYS-1",
+        category: .System,
+        severity: .Low,
+        title: "Simulated tracking engine ready",
+        description: "Demo movement engine initialized for 46 active transit vehicles.",
+        timestamp_iso: fleetx.core.days_ago_iso(0, -2),
+        read: false,
+        acknowledged: true,
+        resolved: true,
+        href: "/live-fleet",
+    })
+
+    list
+}
+
+pub fn generate_tracking_events(
+    vehicles: [fleetx.core.Vehicle],
+    drivers: [fleetx.core.Driver],
+) -> Vec<fleetx.core.TrackingEvent> {
+    let driver_map: Map<str, str> = Map.new()
+    for d in drivers {
+        driver_map.insert(d.id.clone(), d.name.clone())
+    }
+    let out: Vec<fleetx.core.TrackingEvent> = []
+    let idx: i64 = 0
+    for v in vehicles {
+        if v.status == .InTransit && idx < 12 {
+            let d_name = if v.assigned_driver_id is .Some(did) {
+                driver_map.get(did) ?? "Assigned Driver"
+            } else {
+                "Unassigned"
+            }
+            let pct = std.f64.round(v.route_progress * 100.0).to_i64()
+            let ev_text = if idx % 3 == 0 {
+                "Speed ${v.speed_kmh} km/h - cruising on schedule"
+            } else if idx % 3 == 1 {
+                "Passed corridor waypoint ($pct% complete)"
+            } else {
+                "Telemetry check-in recorded (fuel ${v.fuel_level_pct}%)"
+            }
+            out.push(fleetx.core.TrackingEvent {
+                id: "TRK-${idx + 1}",
+                vehicle_id: v.id.clone(),
+                registration_number: v.registration_number.clone(),
+                driver_name: move d_name,
+                event: move ev_text,
+                location: v.current_location_name.clone(),
+                timestamp_iso: fleetx.core.days_ago_iso(0, -idx * 3),
+            })
+            idx += 1
+        }
+    }
+    out
+}
+
+pub fn generate_dispatches(
+    shipments: [fleetx.core.Shipment],
+    vehicles: [fleetx.core.Vehicle],
+    drivers: [fleetx.core.Driver],
+) -> Vec<fleetx.core.DispatchRecord> {
+    let rng = fleetx.core.create_rng(7001u32)
+    let out: Vec<fleetx.core.DispatchRecord> = []
+    let idx: i64 = 0
+    for s in shipments {
+        if idx >= 40 {
+            break
+        }
+        if s.assigned_vehicle_id is .Some(vid) {
+            if s.assigned_driver_id is .Some(did) {
+                let status: fleetx.core.DispatchStatus = if idx < 6 {
+                    .PendingApproval
+                } else if idx < 12 {
+                    .Approved
+                } else if idx < 37 {
+                    .Dispatched
+                } else {
+                    .Rejected
+                }
+                let approved_by: Option<str> = if status == .Dispatched || status == .Approved {
+                    .Some("Raghav Venkat")
+                } else {
+                    .None
+                }
+                let dispatched_at_iso: Option<str> = if status == .Dispatched {
+                    .Some(fleetx.core.days_ago_iso(fleetx.core.rng_range_i64(mut rng, 4), -10))
+                } else {
+                    .None
+                }
+                let notes = if status == .PendingApproval {
+                    "Awaiting supervisor release prior to bay loading."
+                } else if status == .Rejected {
+                    "Reassigned due to payload mismatch."
+                } else {
+                    "Manifest verified and dispatched on schedule."
+                }
+                out.push(fleetx.core.DispatchRecord {
+                    id: "DSP-${201 + idx}",
+                    shipment_id: s.id.clone(),
+                    vehicle_id: vid.clone(),
+                    driver_id: did.clone(),
+                    route_id: s.route_id.clone(),
+                    status,
+                    assigned_by: if idx % 2 == 0 { "Raghav Venkat" } else { "Ananya Subramanian" },
+                    approved_by: move approved_by,
+                    created_at_iso: fleetx.core.days_ago_iso(fleetx.core.rng_range_i64(mut rng, 5), -30),
+                    dispatched_at_iso: move dispatched_at_iso,
+                    notes,
+                })
+                idx += 1
+            }
+        }
+    }
+    if out.is_empty() && vehicles.len() > 0 && drivers.len() > 0 && shipments.len() > 0 {
+        out.push(fleetx.core.DispatchRecord {
+            id: "DSP-201",
+            shipment_id: shipments[0].id.clone(),
+            vehicle_id: vehicles[0].id.clone(),
+            driver_id: drivers[0].id.clone(),
+            route_id: shipments[0].route_id.clone(),
+            status: .Dispatched,
+            assigned_by: "Raghav Venkat",
+            approved_by: .Some("Raghav Venkat"),
+            created_at_iso: fleetx.core.DEMO_NOW_ISO,
+            dispatched_at_iso: .Some(fleetx.core.DEMO_NOW_ISO),
+            notes: "Manifest verified.",
+        })
+    }
+    out
+}
+
+pub fn generate_pods(shipments: [fleetx.core.Shipment]) -> Vec<fleetx.core.ProofOfDelivery> {
+    let out: Vec<fleetx.core.ProofOfDelivery> = []
+    let idx: i64 = 0
+    for s in shipments {
+        if s.status == .Delivered && idx < 35 {
+            let dest = fleetx.core.find_city(s.destination)
+            let off = (idx % 5).to_f64() * 0.004
+            let ts = if s.actual_delivery_date is .Some(d) { d.clone() } else { s.expected_delivery_date.clone() }
+            let remarks = if s.on_time is .Some(ot) {
+                if ot { "Cargo intact, seal matched manifest, signed digitally." } else { "Delivered with delay note; cargo verified intact." }
+            } else {
+                "Cargo verified intact."
+            }
+            out.push(fleetx.core.ProofOfDelivery {
+                id: "POD-${501 + idx}",
+                shipment_id: s.id.clone(),
+                receiver_name: "${s.customer_name} Receiving Dock",
+                receiver_phone: s.customer_contact.clone(),
+                signature_svg: "<svg viewBox=\"0 0 240 60\" width=\"200\" height=\"50\"><path d=\"M12 42 C 28 16, 44 50, 62 28 C 78 14, 96 46, 118 30 C 138 18, 160 44, 196 28\" fill=\"none\" stroke=\"#172B4D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/></svg>",
+                photo_label: "Bay-${1 + (idx % 8)} Seal & Pallet Verification",
+                timestamp_iso: move ts,
+                coordinates: fleetx.core.LatLng {
+                    lat: fleetx.core.round_5_decimals(dest.lat + off),
+                    lng: fleetx.core.round_5_decimals(dest.lng + off),
+                },
+                location_name: "${s.destination} Terminal Dock",
+                remarks,
+                is_simulated: true,
+            })
+            idx += 1
+        }
+    }
+    out
+}
+
+pub fn generate_geofence_zones() -> Vec<fleetx.core.GeofenceZone> {
+    let names: [str; 12] = [
+        "Chennai Guindy Freight Hub",
+        "Sriperumbudur Industrial Park",
+        "Bengaluru Nelamangala Terminal",
+        "Hosur Auto Cluster Zone",
+        "Hyderabad Shamshabad Logistics Park",
+        "Coimbatore Neelambur Depot",
+        "Krishnagiri Toll Corridor",
+        "Chennai Central Restricted Core",
+        "Mumbai Bhiwandi Distribution Hub",
+        "Pune Chakan Freight Zone",
+        "Kochi Vallarpadam Port Zone",
+        "Vijayawada Autonagar Hub",
+    ]
+    let cities: [str; 12] = [
+        "Chennai", "Chennai", "Bengaluru", "Hosur", "Hyderabad", "Coimbatore",
+        "Hosur", "Chennai", "Mumbai", "Pune", "Kochi", "Vijayawada",
+    ]
+    let ztypes: [fleetx.core.GeofenceZoneType; 12] = [
+        .Warehouse, .DeliveryHub, .Warehouse, .DeliveryHub, .Warehouse, .DeliveryHub,
+        .TollPlaza, .RestrictedZone, .Warehouse, .DeliveryHub, .Warehouse, .DeliveryHub,
+    ]
+    let radii: [i64; 12] = [12, 10, 14, 9, 15, 10, 5, 6, 16, 11, 10, 9]
+
+    let out: Vec<fleetx.core.GeofenceZone> = []
+    for i in 0i64..12i64 {
+        let u = i.to_u64()
+        let c = fleetx.core.find_city(cities[u])
+        let d_lat = if i % 2 == 0 { 0.02 } else { -0.02 }
+        let d_lng = if i % 3 == 0 { 0.02 } else { -0.015 }
+        out.push(fleetx.core.GeofenceZone {
+            id: "GEO-${fleetx.core.pad2(i + 1)}",
+            name: names[u].clone(),
+            zone_type: ztypes[u],
+            city: cities[u].clone(),
+            center: fleetx.core.LatLng {
+                lat: fleetx.core.round_5_decimals(c.lat + d_lat),
+                lng: fleetx.core.round_5_decimals(c.lng + d_lng),
+            },
+            radius_km: radii[u],
+            active: true,
+            alert_on_entry: true,
+            alert_on_exit: ztypes[u] != .TollPlaza,
+        })
+    }
+    out
+}
+
+pub fn generate_geofence_events(
+    zones: [fleetx.core.GeofenceZone],
+    vehicles: [fleetx.core.Vehicle],
+) -> Vec<fleetx.core.GeofenceEvent> {
+    let rng = fleetx.core.create_rng(7119u32)
+    let types: [fleetx.core.GeofenceEventType; 4] = [.Entered, .Exited, .RouteDeviation, .ExtendedStop]
+    let out: Vec<fleetx.core.GeofenceEvent> = []
+    for i in 0i64..28i64 {
+        let z = zones[(i % zones.len().to_i64()).to_u64()]
+        let v = vehicles[((i * 3) % vehicles.len().to_i64()).to_u64()]
+        let etype = types[(i % 4).to_u64()]
+        let dwell = if etype == .ExtendedStop {
+            38 + fleetx.core.rng_range_i64(mut rng, 55)
+        } else {
+            6 + fleetx.core.rng_range_i64(mut rng, 18)
+        }
+        out.push(fleetx.core.GeofenceEvent {
+            id: "GEV-${101 + i}",
+            zone_id: z.id.clone(),
+            zone_name: z.name.clone(),
+            vehicle_id: v.id.clone(),
+            registration_number: v.registration_number.clone(),
+            event_type: etype,
+            dwell_minutes: dwell,
+            timestamp_iso: fleetx.core.days_ago_iso(i / 6, -(i % 8) * 13),
+        })
+    }
+    out
+}
+
+pub fn generate_incidents(
+    vehicles: [fleetx.core.Vehicle],
+    drivers: [fleetx.core.Driver],
+    shipments: [fleetx.core.Shipment],
+    routes: [fleetx.core.FleetRoute],
+) -> Vec<fleetx.core.IncidentRecord> {
+    let titles: [str; 14] = [
+        "Coolant pressure drop near Krishnagiri",
+        "Congestion & lane closure at Sriperumbudur toll",
+        "Cold-chain dock delay at Consignee Bay 4",
+        "Rear tyre sidewall puncture near Salem",
+        "Minor bumper scrape in Bengaluru yard",
+        "Rest-period scheduling dispute on night haul",
+        "Heavy rain diversion near Pune Ghat",
+        "Consignee gate closed after cut-off hour",
+        "Alternator voltage warning on highway",
+        "Manifest seal discrepancy flagged at checkpost",
+        "Bypass construction bottleneck near Vijayawada",
+        "Battery thermal warning on EV van",
+        "Toll tag balance hold at Nellore plaza",
+        "Side-mirror collision in tight market lane",
+    ]
+    let cats: [fleetx.core.IncidentCategory; 14] = [
+        .VehicleBreakdown, .RouteDisruption, .DeliveryFailure, .VehicleBreakdown, .Accident,
+        .DriverComplaint, .RouteDisruption, .DeliveryFailure, .VehicleBreakdown, .DeliveryFailure,
+        .RouteDisruption, .VehicleBreakdown, .DriverComplaint, .Accident,
+    ]
+    let sevs: [fleetx.core.IncidentSeverity; 14] = [
+        .Critical, .High, .High, .Medium, .Medium, .Low, .High,
+        .Medium, .High, .Critical, .Medium, .Medium, .Low, .Low,
+    ]
+    let statuses: [fleetx.core.IncidentStatus; 14] = [
+        .Open, .Investigating, .Open, .Mitigated, .Investigating, .Open, .Open,
+        .Resolved, .Investigating, .Open, .Mitigated, .Resolved, .Resolved, .Resolved,
+    ]
+    let descs: [str; 14] = [
+        "Temperature spike reported during uphill climb on NH-48; roadside unit dispatched.",
+        "Multi-lane repair causing 45-minute queue delay for outbound Chennai corridor.",
+        "Receiving bay slot missed due to upstream queue; rescheduling unloading window.",
+        "Driver safely pulled onto shoulder; spare wheel swap in progress.",
+        "Low-speed reversing contact; zero injuries, inspection photos logged.",
+        "Driver requested shift rotation adjustment after double-leg NH-44 run.",
+        "Advisory detour added 28 km to Mumbai-Pune freight schedule.",
+        "Next-morning redelivery completed and POD captured.",
+        "Voltage dropped to 22.8V; diverted to Hosur workshop bay.",
+        "Secondary seal verification requested before onward dispatch.",
+        "Alternate outer ring road assigned for heavy axles.",
+        "Fast-charger cooldown completed; unit back in normal range.",
+        "FASTag wallet auto-recharged and receipt reconciled.",
+        "Replacement housing fitted at Coimbatore depot.",
+    ]
+
+    let out: Vec<fleetx.core.IncidentRecord> = []
+    for i in 0i64..14i64 {
+        let u = i.to_u64()
+        let v = vehicles[((i * 4) % vehicles.len().to_i64()).to_u64()]
+        let did = v.assigned_driver_id.clone() ?? drivers[u % drivers.len()].id.clone()
+        let sh = shipments[((i * 9) % shipments.len().to_i64()).to_u64()]
+        let rt = routes[u % routes.len()]
+        let day_off = if i < 7 { 0 } else { i / 2 }
+        let reported_at = fleetx.core.days_ago_iso(day_off, -(i % 6) * 21)
+        let st = statuses[u]
+        let sev = sevs[u]
+
+        let audit_log: Vec<fleetx.core.IncidentAuditEntry> = [
+            fleetx.core.IncidentAuditEntry {
+                id: "AUD-$i-1",
+                timestamp_iso: reported_at.clone(),
+                actor: "Control Tower Rule",
+                action: "Incident logged with ${fleetx.core.incident_severity_label(sev)} severity.",
+            },
+        ]
+        if st != .Open {
+            audit_log.push(fleetx.core.IncidentAuditEntry {
+                id: "AUD-$i-2",
+                timestamp_iso: fleetx.core.days_ago_iso(0, -5),
+                actor: "Raghav Venkat",
+                action: "Status transitioned to ${fleetx.core.incident_status_label(st)}.",
+            })
+        }
+
+        out.push(fleetx.core.IncidentRecord {
+            id: "INC-${301 + i}",
+            title: titles[u].clone(),
+            category: cats[u],
+            severity: sev,
+            status: st,
+            vehicle_id: .Some(v.id.clone()),
+            driver_id: .Some(move did),
+            shipment_id: .Some(sh.id.clone()),
+            route_id: .Some(rt.id.clone()),
+            location: v.current_location_name.clone(),
+            assigned_to: if i % 2 == 0 { "Raghav Venkat" } else { "Karthik Ops Lead" },
+            description: descs[u].clone(),
+            reported_at_iso: move reported_at,
+            resolved_at_iso: if st == .Resolved { .Some(fleetx.core.days_ago_iso(0, -10)) } else { .None },
+            audit_log: move audit_log,
+        })
+    }
+    out
+}
+
+pub fn generate_fuel_anomalies(fuel: [fleetx.core.FuelTransaction]) -> Vec<fleetx.core.FuelAnomaly> {
+    let atypes: [fleetx.core.FuelAnomalyType; 8] = [
+        .ExcessiveRefillVolume, .OdometerMismatch, .OffCorridorStation, .CostSpike,
+        .ExcessiveRefillVolume, .OdometerMismatch, .CostSpike, .OffCorridorStation,
+    ]
+    let mults: [f64; 8] = [1.48, 1.32, 1.24, 1.29, 1.41, 1.19, 1.22, 1.26]
+    let statuses: [fleetx.core.FuelAnomalyStatus; 8] = [
+        .Flagged, .UnderReview, .Flagged, .UnderReview,
+        .ConfirmedTheft, .Cleared, .Flagged, .Cleared,
+    ]
+    let notes: [str; 8] = [
+        "Dispensed quantity exceeded remaining tank capacity estimate by 48%.",
+        "Recorded odometer delta since previous refill implies 1.9 km/L vs 6.2 km/L baseline.",
+        "Refill logged 38 km off assigned NH-48 corridor without detour approval.",
+        "Unit billing rate 18% above regional contract benchmark.",
+        "Audit confirmed split-canister draw during night halt.",
+        "Verified odometer cluster replacement reset; variance explained.",
+        "Back-to-back refill transactions within 4 hours on same route.",
+        "Authorized monsoon bypass diversion verified.",
+    ]
+
+    let out: Vec<fleetx.core.FuelAnomaly> = []
+    for i in 0i64..8i64 {
+        let u = i.to_u64()
+        let txn = fuel[((i * 7) % fuel.len().to_i64()).to_u64()]
+        let expected = std.f64.round(txn.quantity_litres.to_f64() / mults[u]).to_i64()
+        let denom = if expected > 1 { expected } else { 1 }
+        let variance = std.f64.round(((txn.quantity_litres - expected).to_f64() / denom.to_f64()) * 100.0).to_i64()
+        out.push(fleetx.core.FuelAnomaly {
+            id: "FAN-${101 + i}",
+            transaction_id: txn.id.clone(),
+            vehicle_id: txn.vehicle_id.clone(),
+            registration_number: txn.registration_number.clone(),
+            driver_name: txn.driver_name.clone(),
+            anomaly_type: atypes[u],
+            expected_litres: expected,
+            recorded_litres: txn.quantity_litres,
+            variance_pct: variance,
+            explanation: notes[u].clone(),
+            status: statuses[u],
+            detected_at_iso: txn.transaction_date.clone(),
+        })
+    }
+    out
+}
+
+pub fn generate_fastag_transactions(
+    vehicles: [fleetx.core.Vehicle],
+    routes: [fleetx.core.FleetRoute],
+) -> Vec<fleetx.core.FastagTransaction> {
+    let plazas: [str; 8] = [
+        "Sriperumbudur Toll Plaza (NH-48)",
+        "Pallikonda Toll Plaza",
+        "Krishnagiri Toll Plaza",
+        "Attibele Elevated Toll",
+        "Chengalpattu Paranur Toll",
+        "Nelamangala Express Toll",
+        "Shamshabad ORR Plaza",
+        "Khalapur Expressway Toll",
+    ]
+    let rng = fleetx.core.create_rng(7331u32)
+    let out: Vec<fleetx.core.FastagTransaction> = []
+    for i in 0i64..60i64 {
+        let v = vehicles[(i % vehicles.len().to_i64()).to_u64()]
+        let r = routes[(i % routes.len().to_i64()).to_u64()]
+        let amount = if v.vehicle_type == .Heavy {
+            480 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 440.0).to_i64()
+        } else if v.vehicle_type == .Truck {
+            290 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 260.0).to_i64()
+        } else {
+            110 + std.f64.round(fleetx.core.rng_next_f64(mut rng) * 140.0).to_i64()
+        }
+        out.push(fleetx.core.FastagTransaction {
+            id: "FST-${4001 + i}",
+            vehicle_id: v.id.clone(),
+            registration_number: v.registration_number.clone(),
+            route_id: r.id.clone(),
+            plaza_name: plazas[(i % 8).to_u64()].clone(),
+            amount_inr: amount,
+            timestamp_iso: fleetx.core.days_ago_iso(i / 4, -(i % 10) * 10),
+            reconciled: i % 9 != 0,
+        })
+    }
+    out
+}
+
+pub fn generate_warehouses(shipments: [fleetx.core.Shipment]) -> Vec<fleetx.core.WarehouseHub> {
+    let codes: [str; 8] = ["WH-MAA-01", "WH-BLR-01", "WH-HYD-01", "WH-CJB-01", "WH-BOM-01", "WH-PNQ-01", "WH-COK-01", "WH-VGA-01"]
+    let names: [str; 8] = [
+        "Chennai Guindy Central Hub", "Bengaluru Nelamangala Hub", "Hyderabad Shamshabad DC", "Coimbatore Neelambur Depot",
+        "Mumbai Bhiwandi Mega Hub", "Pune Chakan Logistics Hub", "Kochi Port Freight Terminal", "Vijayawada Autonagar Cross-Dock",
+    ]
+    let cities: [str; 8] = ["Chennai", "Bengaluru", "Hyderabad", "Coimbatore", "Mumbai", "Pune", "Kochi", "Vijayawada"]
+    let states: [str; 8] = ["TN", "KA", "TS", "TN", "MH", "MH", "KL", "AP"]
+    let caps: [i64; 8] = [1200, 1400, 1000, 750, 1800, 900, 650, 600]
+    let occs: [i64; 8] = [940, 1260, 720, 510, 1580, 640, 410, 430]
+
+    let out: Vec<fleetx.core.WarehouseHub> = []
+    for i in 0i64..8i64 {
+        let u = i.to_u64()
+        let city = fleetx.core.find_city(cities[u])
+        let active: i64 = 0
+        for s in shipments {
+            if (s.origin == cities[u] || s.destination == cities[u]) && s.status != .Delivered && s.status != .Cancelled {
+                active += 1
+            }
+        }
+        let util = occs[u].to_f64() / caps[u].to_f64()
+        out.push(fleetx.core.WarehouseHub {
+            id: "HUB-${fleetx.core.pad2(i + 1)}",
+            code: codes[u].clone(),
+            name: names[u].clone(),
+            city: cities[u].clone(),
+            state: states[u].clone(),
+            coordinates: fleetx.core.LatLng { lat: city.lat, lng: city.lng },
+            capacity_units: caps[u],
+            occupied_units: occs[u],
+            receiving_queue: 3 + (i % 6),
+            dispatch_queue: 4 + ((i * 2) % 8),
+            avg_wait_min: 18 + (i % 5) * 7,
+            active_shipments: active,
+            status: if util > 0.88 { .NearCapacity } else { .Operational },
+        })
+    }
+    out
+}
+
+pub fn generate_compliance_docs(
+    vehicles: [fleetx.core.Vehicle],
+    drivers: [fleetx.core.Driver],
+    shipments: [fleetx.core.Shipment],
+) -> Vec<fleetx.core.ComplianceDocument> {
+    let docs: Vec<fleetx.core.ComplianceDocument> = []
+    let v_doc_types: [fleetx.core.ComplianceDocType; 5] = [
+        .VehicleRegistration, .ComprehensiveInsurance, .FitnessCertificate, .PucCertificate, .NationalPermit,
+    ]
+
+    let v_limit = if vehicles.len() < 28 { vehicles.len() } else { 28 }
+    for idx in 0..v_limit {
+        let i = idx.to_i64()
+        let v = vehicles[idx]
+        let dtype = v_doc_types[(i % 5).to_u64()]
+        let days_rem = if i % 11 == 0 { -8 } else if i % 5 == 0 { 14 } else { 95 + i * 9 }
+        let exp_iso = fleetx.core.epoch_sec_to_iso(fleetx.core.DEMO_NOW_EPOCH_SEC + days_rem * 86400)
+        let iss_iso = fleetx.core.days_ago_iso(300, 0)
+        let st: fleetx.core.ComplianceVerificationStatus = if days_rem < 0 {
+            .Expired
+        } else if days_rem <= 30 {
+            .ExpiringSoon
+        } else if i % 9 == 0 {
+            .PendingReview
+        } else {
+            .Verified
+        }
+        let d_label = fleetx.core.compliance_doc_type_label(dtype)
+        docs.push(fleetx.core.ComplianceDocument {
+            id: "DOC-V-${fleetx.core.pad3(i + 1)}",
+            entity_type: "Vehicle",
+            entity_id: v.id.clone(),
+            entity_label: v.registration_number.clone(),
+            doc_type: dtype,
+            document_number: "${d_label[0..2]}-${v.registration_number.replace("-", "")}",
+            issued_date: iss_iso[0..10].clone(),
+            expiry_date: exp_iso[0..10].clone(),
+            verification_status: st,
+            days_remaining: days_rem,
+        })
+    }
+
+    let d_limit = if drivers.len() < 14 { drivers.len() } else { 14 }
+    for idx in 0..d_limit {
+        let i = idx.to_i64()
+        let d = drivers[idx]
+        let days_rem = if i == 3 { 18 } else { 240 + i * 25 }
+        docs.push(fleetx.core.ComplianceDocument {
+            id: "DOC-D-${fleetx.core.pad3(i + 1)}",
+            entity_type: "Driver",
+            entity_id: d.id.clone(),
+            entity_label: d.name.clone(),
+            doc_type: .DrivingLicence,
+            document_number: d.license_number.clone(),
+            issued_date: "2020-04-12",
+            expiry_date: d.license_expiry_date.clone(),
+            verification_status: if days_rem <= 30 { .ExpiringSoon } else { .Verified },
+            days_remaining: days_rem,
+        })
+    }
+
+    let s_limit = if shipments.len() < 8 { shipments.len() } else { 8 }
+    for idx in 0..s_limit {
+        let i = idx.to_i64()
+        let s = shipments[idx]
+        docs.push(fleetx.core.ComplianceDocument {
+            id: "DOC-S-${fleetx.core.pad3(i + 1)}",
+            entity_type: "Shipment",
+            entity_id: s.id.clone(),
+            entity_label: "${s.id} (${s.origin}-${s.destination})",
+            doc_type: .EWayBill,
+            document_number: "EWB-${3310004800 + i * 71}",
+            issued_date: s.created_date[0..10].clone(),
+            expiry_date: s.expected_delivery_date[0..10].clone(),
+            verification_status: .Verified,
+            days_remaining: 4 + i,
+        })
+    }
+
+    docs
+}
+
+pub fn generate_vendors() -> Vec<fleetx.core.VendorRecord> {
+    [
+        fleetx.core.VendorRecord { id: "VND-01", name: "TVS Commercial Service Network", category: .ServiceWorkshop, city: "Bengaluru", gstin: "29AABCT1240D1Z8", contact_person: "Subash Rao", phone: "+91 80 4120 8821", sla_score: 96, monthly_spend_inr: 485000, active_contracts: 3, status: .Active },
+        fleetx.core.VendorRecord { id: "VND-02", name: "Sri Sai Heavy Fleet Care", category: .ServiceWorkshop, city: "Hyderabad", gstin: "36AAACS8810F1Z2", contact_person: "Mahesh Reddy", phone: "+91 40 2781 4410", sla_score: 92, monthly_spend_inr: 312000, active_contracts: 2, status: .Active },
+        fleetx.core.VendorRecord { id: "VND-03", name: "Southern Highway Express Partners", category: .TransportPartner, city: "Chennai", gstin: "33AABCS4412K1Z5", contact_person: "Senthil Kumar", phone: "+91 44 2650 9120", sla_score: 94, monthly_spend_inr: 920000, active_contracts: 4, status: .Active },
+        fleetx.core.VendorRecord { id: "VND-04", name: "IOCL Fleet Card & Toll Solutions", category: .FuelAndToll, city: "Chennai", gstin: "33AAACI1681G1Z9", contact_person: "Deepa Nair", phone: "+91 44 2815 3390", sla_score: 98, monthly_spend_inr: 1840000, active_contracts: 2, status: .Active },
+        fleetx.core.VendorRecord { id: "VND-05", name: "SnowLine Cold Chain Logistics", category: .ColdChainPartner, city: "Coimbatore", gstin: "33AABCS9012M1Z1", contact_person: "Vikram Menon", phone: "+91 422 248 7710", sla_score: 89, monthly_spend_inr: 410000, active_contracts: 2, status: .UnderReview },
+        fleetx.core.VendorRecord { id: "VND-06", name: "Western Corridor Freight Lines", category: .TransportPartner, city: "Pune", gstin: "27AAACW7120E1Z4", contact_person: "Prakash Kulkarni", phone: "+91 20 2612 9088", sla_score: 91, monthly_spend_inr: 685000, active_contracts: 3, status: .Active },
+        fleetx.core.VendorRecord { id: "VND-07", name: "Apex Auto Diagnostics Hosur", category: .ServiceWorkshop, city: "Hosur", gstin: "33AAACA5104P1Z7", contact_person: "Arjun Shetty", phone: "+91 4344 241 660", sla_score: 86, monthly_spend_inr: 195000, active_contracts: 1, status: .OnHold },
+    ]
+}
+
+pub fn generate_complaints(shipments: [fleetx.core.Shipment]) -> Vec<fleetx.core.CustomerComplaint> {
+    let out: Vec<fleetx.core.CustomerComplaint> = []
+    let idx: i64 = 0
+    for s in shipments {
+        if s.status == .Delayed && idx < 5 {
+            out.push(fleetx.core.CustomerComplaint {
+                id: "CMP-${101 + idx}",
+                shipment_id: s.id.clone(),
+                customer_name: s.customer_name.clone(),
+                issue_type: if idx % 2 == 0 { "Delivery Delay" } else { "Missing POD" },
+                description: "Consignee requested revised ETA window for ${s.origin} to ${s.destination} shipment.",
+                status: if idx < 2 { "Open" } else if idx < 4 { "Under Review" } else { "Resolved" },
+                created_at_iso: fleetx.core.days_ago_iso(idx, -20),
+            })
+            idx += 1
+        }
+    }
+    out
+}
+
+pub fn generate_approvals(
+    dispatches: [fleetx.core.DispatchRecord],
+    maintenance: [fleetx.core.MaintenanceRecord],
+) -> Vec<fleetx.core.ApprovalRequest> {
+    let out: Vec<fleetx.core.ApprovalRequest> = []
+    let d_cnt: i64 = 0
+    for d in dispatches {
+        if d.status == .PendingApproval && d_cnt < 4 {
+            out.push(fleetx.core.ApprovalRequest {
+                id: "APR-D-${d_cnt + 1}",
+                kind: "Dispatch",
+                reference_id: d.id.clone(),
+                title: "Dispatch approval for ${d.shipment_id} (${d.vehicle_id})",
+                amount_inr: .None,
+                requested_by: d.assigned_by.clone(),
+                requested_at_iso: d.created_at_iso.clone(),
+                status: "Pending",
+            })
+            d_cnt += 1
+        }
+    }
+    let m_cnt: i64 = 0
+    for m in maintenance {
+        if m.cost_inr > 22000 && m.status != .Completed && m_cnt < 4 {
+            out.push(fleetx.core.ApprovalRequest {
+                id: "APR-M-${m_cnt + 1}",
+                kind: "Maintenance",
+                reference_id: m.id.clone(),
+                title: "${fleetx.core.maintenance_type_label(m.maintenance_type)} on ${m.vehicle_id}",
+                amount_inr: .Some(m.cost_inr),
+                requested_by: "Workshop Desk",
+                requested_at_iso: m.scheduled_date.clone(),
+                status: "Pending",
+            })
+            m_cnt += 1
+        }
+    }
+    out
+}
+
+pub fn generate_audit_logs() -> Vec<fleetx.core.AuditLogEntry> {
+    [
+        fleetx.core.AuditLogEntry { id: "LOG-101", timestamp_iso: fleetx.core.days_ago_iso(0, -5), actor: "Raghav Venkat", role: "Admin", module: "Control Tower", action: "Acknowledged critical incident INC-301", target: "INC-301" },
+        fleetx.core.AuditLogEntry { id: "LOG-102", timestamp_iso: fleetx.core.days_ago_iso(0, -12), actor: "Ananya Subramanian", role: "Dispatcher", module: "Dispatch", action: "Created bulk dispatch batch for South Corridor", target: "DSP-201" },
+        fleetx.core.AuditLogEntry { id: "LOG-103", timestamp_iso: fleetx.core.days_ago_iso(0, -28), actor: "Raghav Venkat", role: "Admin", module: "Maintenance", action: "Approved brake overhaul estimate", target: "MNT-004" },
+        fleetx.core.AuditLogEntry { id: "LOG-104", timestamp_iso: fleetx.core.days_ago_iso(0, -41), actor: "Karthik Ops Lead", role: "Fleet Manager", module: "Fuel", action: "Flagged anomalous refill variance (+48%)", target: "FAN-101" },
+        fleetx.core.AuditLogEntry { id: "LOG-105", timestamp_iso: fleetx.core.days_ago_iso(1, -20), actor: "Raghav Venkat", role: "Admin", module: "Settings", action: "Updated corridor speed alert threshold to 75 km/h", target: "Speed Policy" },
+    ]
+}
+
+pub fn generate_webhooks() -> Vec<fleetx.core.WebhookEndpoint> {
+    [
+        fleetx.core.WebhookEndpoint { id: "WHK-01", name: "ERP Order Sync (SAP / Oracle)", url: "https://erp.example.internal/webhooks/fleetx-orders", events: ["shipment.delivered", "shipment.delayed"], active: true, last_delivery_iso: fleetx.core.days_ago_iso(0, -3), success_rate_pct: 99.4 },
+        fleetx.core.WebhookEndpoint { id: "WHK-02", name: "E-Way Bill Compliance Listener", url: "https://compliance.example.internal/eway-hooks", events: ["dispatch.dispatched", "pod.captured"], active: true, last_delivery_iso: fleetx.core.days_ago_iso(0, -18), success_rate_pct: 98.1 },
+        fleetx.core.WebhookEndpoint { id: "WHK-03", name: "Customer SMS Gateway Relay", url: "https://notify.example.internal/sms-dispatch", events: ["shipment.out_for_delivery"], active: false, last_delivery_iso: fleetx.core.days_ago_iso(2, -40), success_rate_pct: 95.0 },
+    ]
+}
+
+pub fn generate_historical_trips(
+    vehicles: [fleetx.core.Vehicle],
+    routes: [fleetx.core.FleetRoute],
+) -> Vec<fleetx.core.HistoricalTripRecord> {
+    let route_map: Map<str, fleetx.core.FleetRoute> = Map.new()
+    for r in routes {
+        route_map.insert(r.id.clone(), r.clone())
+    }
+    let out: Vec<fleetx.core.HistoricalTripRecord> = []
+    let limit = if vehicles.len() < 20 { vehicles.len() } else { 20 }
+    for idx in 0..limit {
+        let i = idx.to_i64()
+        let v = vehicles[idx]
+        let route = if v.current_route_id is .Some(rid) {
+            route_map.get(rid) ?? routes[idx % routes.len()].clone()
+        } else {
+            routes[idx % routes.len()].clone()
+        }
+        let points: Vec<fleetx.core.HistoricalTripWaypoint> = []
+        for step in 0i64..16i64 {
+            let progress = step.to_f64() / 15.0
+            let sampled = fleetx.core.sample_along_waypoints(route.waypoints.view_of(), progress)
+            let is_stop = step == 6 || step == 11
+            let speed = if step == 0 || step == 15 || is_stop { 0 } else { 42 + ((i + step * 5) % 28) }
+            let note: Option<str> = if step == 0 {
+                .Some("Departed ${route.origin} Hub")
+            } else if step == 15 {
+                .Some("Arrived at ${route.destination} Dock")
+            } else if is_stop {
+                .Some("Scheduled checkpoint / rest halt")
+            } else {
+                .None
+            }
+            points.push(fleetx.core.HistoricalTripWaypoint {
+                progress,
+                coordinates: sampled.coordinates,
+                speed_kmh: speed,
+                timestamp_iso: fleetx.core.days_ago_iso(1 + (i % 4), -80 + step * 5),
+                note: move note,
+            })
+        }
+        let d_iso = fleetx.core.days_ago_iso(1 + (i % 4), 0)
+        out.push(fleetx.core.HistoricalTripRecord {
+            id: "HTR-${101 + i}",
+            vehicle_id: v.id.clone(),
+            route_id: route.id.clone(),
+            date_str: d_iso[0..10].clone(),
+            start_location: route.origin.clone(),
+            end_location: route.destination.clone(),
+            distance_km: route.total_distance_km,
+            duration_min: route.estimated_duration_min,
+            stops_count: 2,
+            deviations_count: if i % 5 == 0 { 1 } else { 0 },
+            points: move points,
+        })
+    }
+    out
+}

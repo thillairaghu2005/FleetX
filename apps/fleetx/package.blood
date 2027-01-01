@@ -1,0 +1,14 @@
+Package {
+    name: "fleetx"
+    version: "3.0.0"
+    entry: "fleetx.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "fleetx.core", caps: [] }
+        Dep { name: "fleetx.data", caps: [] }
+        Dep { name: "fleetx.intel", caps: [] }
+        Dep { name: "fleetx.web", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "csv", source: .Blood }
+    ]
+}

@@ -1,0 +1,173 @@
+namespace fleetx.intel
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum OptimizationPriority {
+    Standard,
+    Express,
+    CostSaver,
+}
+
+@derive(Eq, Show, std.Json)
+pub struct RouteOptimizationResult {
+    pub route_id: str
+    pub original_distance_km: i64
+    pub optimized_distance_km: i64
+    pub distance_saved_km: i64
+    pub original_duration_min: i64
+    pub optimized_duration_min: i64
+    pub time_saved_min: i64
+    pub original_fuel_litres: f64
+    pub optimized_fuel_litres: f64
+    pub fuel_saved_litres: f64
+    pub fuel_cost_saved_inr: i64
+    pub recommended_vehicle_id: Option<str>
+    pub recommended_vehicle_plate: Option<str>
+    pub recommended_driver_id: Option<str>
+    pub recommended_driver_name: Option<str>
+    pub optimized_waypoints: Vec<fleetx.core.LatLng>
+    pub reasons: Vec<str>
+}
+
+pub fn optimize_route_plan(
+    route: fleetx.core.FleetRoute,
+    vehicles: [fleetx.core.Vehicle],
+    drivers: [fleetx.core.Driver],
+    cargo_weight_kg: i64,
+    priority: OptimizationPriority,
+) -> RouteOptimizationResult {
+    let stop_penalty = if route.stops.len() > 1 { 0.11 } else { 0.07 }
+    let prio_boost = match priority {
+        .Express => 0.03,
+        .CostSaver => 0.04,
+        .Standard => 0.02,
+    }
+    let reduction_pct = std.f64.min(0.18, stop_penalty + prio_boost)
+
+    let orig_dist = if route.actual_distance_km > 0 { route.actual_distance_km } else { route.total_distance_km }
+    let opt_dist = std.f64.round(orig_dist.to_f64() * (1.0 - reduction_pct)).to_i64()
+    let dist_saved = if orig_dist - opt_dist > 4 { orig_dist - opt_dist } else { 4 }
+
+    let orig_dur = route.estimated_duration_min
+    let time_red = if priority == .Express { reduction_pct + 0.05 } else { reduction_pct }
+    let opt_dur = std.f64.round(orig_dur.to_f64() * (1.0 - time_red)).to_i64()
+    let time_saved = if orig_dur - opt_dur > 10 { orig_dur - opt_dur } else { 10 }
+
+    let best_veh_idx: Option<u64> = .None
+    let best_eff = -1.0
+    for i in 0..vehicles.len() {
+        let v = vehicles[i]
+        if v.status != .Maintenance && v.status != .Offline && v.capacity_kg >= cargo_weight_kg {
+            if v.avg_efficiency_km_per_l > best_eff {
+                best_eff = v.avg_efficiency_km_per_l
+                best_veh_idx = .Some(i)
+            }
+        }
+    }
+    if best_veh_idx is .None && vehicles.len() > 0 {
+        best_veh_idx = .Some(0)
+    }
+
+    let rec_vid: Option<str> = .None
+    let rec_plate: Option<str> = .None
+    let rec_driver_id: Option<str> = .None
+    let rec_driver_name: Option<str> = .None
+    let eff = 6.2
+    let rec_cap: i64 = 14000
+
+    if best_veh_idx is .Some(vi) {
+        let v = vehicles[vi]
+        rec_vid = .Some(v.id.clone())
+        rec_plate = .Some(v.registration_number.clone())
+        eff = v.avg_efficiency_km_per_l
+        rec_cap = v.capacity_kg
+        if v.assigned_driver_id is .Some(did) {
+            for d in drivers {
+                if d.id == did {
+                    rec_driver_id = .Some(d.id.clone())
+                    rec_driver_name = .Some(d.name.clone())
+                    break
+                }
+            }
+        }
+    }
+    if rec_driver_id is .None {
+        for d in drivers {
+            if d.status == .Available || d.status == .OnDuty {
+                rec_driver_id = .Some(d.id.clone())
+                rec_driver_name = .Some(d.name.clone())
+                break
+            }
+        }
+        if rec_driver_id is .None && drivers.len() > 0 {
+            rec_driver_id = .Some(drivers[0].id.clone())
+            rec_driver_name = .Some(drivers[0].name.clone())
+        }
+    }
+
+    let denom_eff = if eff * 0.92 > 3.0 { eff * 0.92 } else { 3.0 }
+    let orig_fuel = fleetx.core.round_1_decimal(orig_dist.to_f64() / denom_eff)
+    let opt_fuel = fleetx.core.round_1_decimal(opt_dist.to_f64() / eff)
+    let fuel_saved = fleetx.core.round_1_decimal(std.f64.max(1.5, orig_fuel - opt_fuel))
+    let cost_saved = std.f64.round(fuel_saved * 94.3).to_i64()
+
+    let opt_wps: Vec<fleetx.core.LatLng> = []
+    let wlen = route.waypoints.len()
+    if wlen > 4 {
+        let start = route.waypoints[0]
+        let end = route.waypoints[wlen - 1]
+        for idx in 0..wlen {
+            let p = route.waypoints[idx]
+            if idx == 0 || idx == wlen - 1 {
+                opt_wps.push(p)
+            } else {
+                let t = idx.to_f64() / (wlen - 1).to_f64()
+                let s_lat = start.lat + (end.lat - start.lat) * t
+                let s_lng = start.lng + (end.lng - start.lng) * t
+                opt_wps.push(fleetx.core.LatLng {
+                    lat: fleetx.core.round_5_decimals(p.lat * 0.45 + s_lat * 0.55),
+                    lng: fleetx.core.round_5_decimals(p.lng * 0.45 + s_lng * 0.55),
+                })
+            }
+        }
+    } else {
+        for p in route.waypoints {
+            opt_wps.push(p)
+        }
+    }
+
+    let stop_reason = if route.stops.len() > 0 {
+        "Bypassed ${route.stops.len()} urban choke-point detour(s) along ${route.code}."
+    } else {
+        "Bypassed sub-optimal highway loop along ${route.code}."
+    }
+    let veh_reason = if rec_plate is .Some(plate) {
+        "Paired $plate (${fleetx.core.format_fixed_1(eff)} km/L, ${fleetx.core.format_indian_int(rec_cap)} kg cap) for ${fleetx.core.format_indian_int(cargo_weight_kg)} kg load."
+    } else {
+        "Matched capacity-fit fleet unit."
+    }
+    let drv_reason = if rec_driver_name is .Some(dname) {
+        "Assigned $dname for optimized corridor turnaround."
+    } else {
+        "Assigned available operator."
+    }
+
+    RouteOptimizationResult {
+        route_id: route.id.clone(),
+        original_distance_km: orig_dist,
+        optimized_distance_km: opt_dist,
+        distance_saved_km: dist_saved,
+        original_duration_min: orig_dur,
+        optimized_duration_min: opt_dur,
+        time_saved_min: time_saved,
+        original_fuel_litres: orig_fuel,
+        optimized_fuel_litres: opt_fuel,
+        fuel_saved_litres: fuel_saved,
+        fuel_cost_saved_inr: cost_saved,
+        recommended_vehicle_id: move rec_vid,
+        recommended_vehicle_plate: move rec_plate,
+        recommended_driver_id: move rec_driver_id,
+        recommended_driver_name: move rec_driver_name,
+        optimized_waypoints: move opt_wps,
+        reasons: [move stop_reason, move veh_reason, move drv_reason],
+    }
+}

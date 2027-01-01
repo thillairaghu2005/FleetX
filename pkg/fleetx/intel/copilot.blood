@@ -1,0 +1,177 @@
+namespace fleetx.intel
+
+@derive(Eq, Show, std.Json)
+pub struct CopilotLink {
+    pub label: str
+    pub href: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct CopilotResponse {
+    pub title: str
+    pub summary: str
+    pub bullets: Vec<str>
+    pub links: Vec<CopilotLink>
+}
+
+pub fn answer_copilot_query(raw_query: str, store: fleetx.data.FleetStore) -> CopilotResponse {
+    let q = fleetx.core.to_ascii_lower(raw_query)
+    let vehicles = fleetx.data.active_vehicles(store)
+    let shipments = fleetx.data.active_shipments(store)
+    let drivers = store.dataset.drivers.view_of()
+    let routes = store.dataset.routes.view_of()
+    let maintenance = store.dataset.maintenance.view_of()
+    let fuel = store.dataset.fuel.view_of()
+    let incidents = store.dataset.incidents.view_of()
+    let anomalies = store.dataset.fuel_anomalies.view_of()
+    let fastag = store.dataset.fastag_transactions.view_of()
+
+    if q.contains("maintenance") || q.contains("repair") || q.contains("health") {
+        let total_cost: i64 = 0
+        let overdue: i64 = 0
+        let bullets: Vec<str> = []
+        for m in maintenance {
+            total_cost += m.cost_inr
+            if m.status == .Overdue {
+                overdue += 1
+                if bullets.len() < 5 {
+                    bullets.push("${m.id} (${m.vehicle_id}): ${fleetx.core.maintenance_type_label(m.maintenance_type)} - ${fleetx.core.format_inr_symbol(m.cost_inr)}")
+                }
+            }
+        }
+        return CopilotResponse {
+            title: "Maintenance Cost & Predictive Health Summary",
+            summary: "Total maintenance spend across ${maintenance.len()} work orders is ${fleetx.core.format_inr_symbol(total_cost)}, with $overdue overdue service orders.",
+            bullets: move bullets,
+            links: [
+                CopilotLink { label: "Open Maintenance & Health", href: "/maintenance" },
+                CopilotLink { label: "Open Control Tower", href: "/control-tower" },
+            ],
+        }
+    }
+
+    if q.contains("delay") || q.contains("late") || q.contains("risk") {
+        let delayed_count: i64 = 0
+        let bullets: Vec<str> = []
+        for s in shipments {
+            if s.status == .Delayed {
+                delayed_count += 1
+                if bullets.len() < 5 {
+                    bullets.push("${s.id} (${s.origin} to ${s.destination}) - ${s.customer_name}")
+                }
+            }
+        }
+        return CopilotResponse {
+            title: "Delayed Shipments Analysis",
+            summary: "There are currently $delayed_count delayed shipments out of ${shipments.len()} total orders.",
+            bullets: move bullets,
+            links: [
+                CopilotLink { label: "View Delayed Shipments", href: "/shipments" },
+                CopilotLink { label: "Open What-If Simulator", href: "/simulator" },
+            ],
+        }
+    }
+
+    if q.contains("driver") || q.contains("safety") {
+        let rating_sum = 0.0
+        let bullets: Vec<str> = []
+        for d in drivers {
+            rating_sum += d.rating
+            if d.rating >= 4.75 && bullets.len() < 5 {
+                bullets.push("${d.name} (${d.base_city}) - Rating ${fleetx.core.format_fixed_2(d.rating)}, ${d.completed_deliveries}/${d.total_trips} completed")
+            }
+        }
+        let avg_r = if drivers.len() > 0 { rating_sum / drivers.len().to_f64() } else { 0.0 }
+        return CopilotResponse {
+            title: "Top Performing Drivers",
+            summary: "Evaluated across ${drivers.len()} active roster drivers. Average fleet rating is ${fleetx.core.format_fixed_2(avg_r)} / 5.00.",
+            bullets: move bullets,
+            links: [CopilotLink { label: "Open Driver Directory", href: "/drivers" }],
+        }
+    }
+
+    if q.contains("fuel") || q.contains("consumption") || q.contains("theft") || q.contains("anomal") {
+        let fuel_cost: i64 = 0
+        for f in fuel {
+            fuel_cost += f.total_cost_inr
+        }
+        let flagged: i64 = 0
+        let bullets: Vec<str> = []
+        for a in anomalies {
+            if a.status == .Flagged {
+                flagged += 1
+            }
+            if bullets.len() < 5 {
+                bullets.push("${a.registration_number}: ${fleetx.core.fuel_anomaly_type_label(a.anomaly_type)} (+${a.variance_pct}% variance)")
+            }
+        }
+        return CopilotResponse {
+            title: "Fuel Consumption & Anomaly Report",
+            summary: "${fuel.len()} fuel refills logged totaling ${fleetx.core.format_inr_symbol(fuel_cost)}. $flagged anomalies flagged for review.",
+            bullets: move bullets,
+            links: [CopilotLink { label: "Open Fuel & Anomalies", href: "/fuel" }],
+        }
+    }
+
+    if q.contains("underutilized") || q.contains("idle") || q.contains("available") {
+        let idle_cnt: i64 = 0
+        let avail_cnt: i64 = 0
+        let bullets: Vec<str> = []
+        for v in vehicles {
+            if v.status == .Idle {
+                idle_cnt += 1
+            } else if v.status == .Available {
+                avail_cnt += 1
+            }
+            if (v.status == .Idle || v.status == .Available) && bullets.len() < 5 {
+                bullets.push("${v.registration_number} (${fleetx.core.vehicle_type_label(v.vehicle_type)}) - ${fleetx.core.vehicle_status_label(v.status)} at ${v.current_location_name}")
+            }
+        }
+        return CopilotResponse {
+            title: "Underutilized & Available Vehicles",
+            summary: "${idle_cnt + avail_cnt} vehicles are currently Idle ($idle_cnt) or Available ($avail_cnt) and ready for dispatch.",
+            bullets: move bullets,
+            links: [
+                CopilotLink { label: "Open Dispatch Board", href: "/dispatch" },
+                CopilotLink { label: "Open Live Fleet", href: "/live-fleet" },
+            ],
+        }
+    }
+
+    if q.contains("financ") || q.contains("margin") || q.contains("cost") || q.contains("profit") {
+        let fin = compute_financial_intelligence(vehicles.view_of(), shipments.view_of(), fuel, maintenance, fastag)
+        return CopilotResponse {
+            title: "Fleet Financial Intelligence Snapshot",
+            summary: "Estimated 6-month operating revenue is ${fleetx.core.format_inr_symbol(fin.total_revenue_inr)} against ${fleetx.core.format_inr_symbol(fin.total_operating_expense_inr)} expenses (${fleetx.core.format_fixed_1(fin.margin_pct)}% margin).",
+            bullets: [
+                "Cost per km: ₹${fleetx.core.format_fixed_2(fin.cost_per_km_inr)}",
+                "Cost per shipment: ${fleetx.core.format_inr_symbol(std.f64.round(fin.cost_per_shipment_inr).to_i64())}",
+                "Fuel spend: ${fleetx.core.format_inr_symbol(fin.total_fuel_expense_inr)}",
+                "Maintenance spend: ${fleetx.core.format_inr_symbol(fin.total_maintenance_expense_inr)}",
+            ],
+            links: [CopilotLink { label: "Open Financial Intelligence", href: "/financials" }],
+        }
+    }
+
+    let kpis = compute_fleet_kpis(vehicles.view_of(), drivers, shipments.view_of(), maintenance, fuel)
+    let open_inc: i64 = 0
+    for inc in incidents {
+        if inc.status != .Resolved {
+            open_inc += 1
+        }
+    }
+    CopilotResponse {
+        title: "FleetX Monthly Operations Summary",
+        summary: "Live dataset status across ${kpis.total_vehicles} vehicles, ${kpis.total_drivers} drivers, ${kpis.total_shipments} shipments, and ${routes.len()} routes.",
+        bullets: [
+            "${kpis.in_transit_vehicles} vehicles currently In Transit (Simulated Demo Tracking)",
+            "${fleetx.core.format_fixed_1(kpis.on_time_delivery_rate_pct)}% on-time delivery across ${kpis.delivered_shipments} completed shipments",
+            "$open_inc active operational incidents requiring attention",
+            "${kpis.overdue_maintenance_count} overdue maintenance work orders",
+        ],
+        links: [
+            CopilotLink { label: "Open Control Tower", href: "/control-tower" },
+            CopilotLink { label: "Open Overview", href: "/dashboard" },
+        ],
+    }
+}

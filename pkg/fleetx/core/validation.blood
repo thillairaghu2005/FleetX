@@ -1,0 +1,240 @@
+namespace fleetx.core
+
+fn is_upper_alpha(b: u8) -> bool {
+    b >= 'A' && b <= 'Z'
+}
+
+fn is_lower_alpha(b: u8) -> bool {
+    b >= 'a' && b <= 'z'
+}
+
+fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+fn is_alnum_upper(b: u8) -> bool {
+    is_upper_alpha(b) || is_digit(b)
+}
+
+pub fn to_ascii_upper(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 'a' && b <= 'z' {
+            let up = b - 32u8
+            let bytes: Vec<u8> = [up]
+            let ch = std.text.from_utf8(bytes) ?? ""
+            out.push(ch)
+        } else {
+            out.push(s[i..(i + 1)])
+        }
+    }
+    out
+}
+
+pub fn to_ascii_lower(s: str) -> str {
+    std.text.ascii_lower_str(s)
+}
+
+// Format: XX-00-X-0000 or XX-00-XX-0000 (e.g. TN-01-AB-1234)
+pub fn is_valid_vehicle_plate(raw: str) -> bool {
+    let s = to_ascii_upper(raw.trim())
+    let n = s.len()
+    if n < 11 || n > 13 {
+        return false
+    }
+    if !is_upper_alpha(s.byte(0)) || !is_upper_alpha(s.byte(1)) {
+        return false
+    }
+    if s.byte(2) != '-' || !is_digit(s.byte(3)) || !is_digit(s.byte(4)) || s.byte(5) != '-' {
+        return false
+    }
+    let idx: u64 = 6
+    if !is_upper_alpha(s.byte(idx)) {
+        return false
+    }
+    idx += 1
+    if is_upper_alpha(s.byte(idx)) {
+        idx += 1
+    }
+    if idx >= n || s.byte(idx) != '-' {
+        return false
+    }
+    idx += 1
+    let digit_count = n - idx
+    if digit_count < 3 || digit_count > 4 {
+        return false
+    }
+    for j in idx..n {
+        if !is_digit(s.byte(j)) {
+            return false
+        }
+    }
+    true
+}
+
+// Format: optional +91 prefix, then 10 digits starting with 6-9
+pub fn is_valid_indian_phone(raw: str) -> bool {
+    let s = raw.trim()
+    let digits = ""
+    let start: u64 = 0
+    if s.starts_with("+91") {
+        start = 3
+    }
+    for i in start..s.len() {
+        let b = s.byte(i)
+        if is_digit(b) {
+            digits.push(s[i..(i + 1)])
+        } else if b != ' ' && b != '-' {
+            return false
+        }
+    }
+    if digits.len() != 10 {
+        return false
+    }
+    let first = digits.byte(0)
+    first >= '6' && first <= '9'
+}
+
+// Format: 2 digits + 5 upper + 4 digits + 1 upper + 1 [1-9A-Z] + 'Z' + 1 [0-9A-Z]
+pub fn is_valid_gstin(raw: str) -> bool {
+    let s = to_ascii_upper(raw.trim())
+    if s.len() != 15 {
+        return false
+    }
+    if !is_digit(s.byte(0)) || !is_digit(s.byte(1)) {
+        return false
+    }
+    for i in 2u64..7u64 {
+        if !is_upper_alpha(s.byte(i)) {
+            return false
+        }
+    }
+    for i in 7u64..11u64 {
+        if !is_digit(s.byte(i)) {
+            return false
+        }
+    }
+    if !is_upper_alpha(s.byte(11)) {
+        return false
+    }
+    let c12 = s.byte(12)
+    if !((c12 >= '1' && c12 <= '9') || is_upper_alpha(c12)) {
+        return false
+    }
+    if s.byte(13) != 'Z' {
+        return false
+    }
+    is_alnum_upper(s.byte(14))
+}
+
+pub fn is_valid_email(raw: str) -> bool {
+    let s = raw.trim()
+    if s.len() < 5 || s.contains(" ") {
+        return false
+    }
+    let at_pos = s.find("@") catch { NotFound {} => return false }
+    if at_pos == 0 || at_pos + 3 >= s.len() {
+        return false
+    }
+    let domain = s[(at_pos + 1)..s.len()]
+    let dot_pos = domain.find(".") catch { NotFound {} => return false }
+    dot_pos > 0 && dot_pos + 1 < domain.len()
+}
+
+pub fn is_valid_slug(raw: str) -> bool {
+    let s = raw.trim()
+    if s.len() < 2 || s.len() > 80 {
+        return false
+    }
+    if s.byte(0) == '-' || s.byte(s.len() - 1) == '-' {
+        return false
+    }
+    let prev_dash = false
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '-' {
+            if prev_dash {
+                return false
+            }
+            prev_dash = true
+        } else if is_lower_alpha(b) || is_digit(b) {
+            prev_dash = false
+        } else {
+            return false
+        }
+    }
+    true
+}
+
+pub fn slugify_name(name: str) -> str {
+    let lower = to_ascii_lower(name.trim())
+    let out = ""
+    let last_dash = true
+    for i in 0..lower.len() {
+        let b = lower.byte(i)
+        if is_lower_alpha(b) || is_digit(b) {
+            out.push(lower[i..(i + 1)])
+            last_dash = false
+        } else if !last_dash {
+            out.push("-")
+            last_dash = true
+        }
+    }
+    if out.ends_with("-") && out.len() > 1 {
+        out[0..(out.len() - 1)].clone()
+    } else {
+        out
+    }
+}
+
+pub fn is_safe_http_url(url: str) -> bool {
+    let lower = to_ascii_lower(url.trim())
+    (lower.starts_with("https://") || lower.starts_with("http://")) && !lower.contains(" ")
+}
+
+pub fn is_valid_shipment_transition(from: ShipmentStatus, to: ShipmentStatus) -> bool {
+    if from == to {
+        return true
+    }
+    match from {
+        .Pending => to == .Confirmed || to == .Cancelled,
+        .Confirmed => to == .PickedUp || to == .Cancelled,
+        .PickedUp => to == .InTransit || to == .Delayed || to == .Cancelled,
+        .InTransit => to == .OutForDelivery || to == .Delayed || to == .Delivered,
+        .OutForDelivery => to == .Delivered || to == .Delayed,
+        .Delayed => to == .InTransit || to == .OutForDelivery || to == .Delivered || to == .Cancelled,
+        .Delivered => false,
+        .Cancelled => false,
+    }
+}
+
+pub fn escape_html(input: str) -> str {
+    let out = ""
+    for i in 0..input.len() {
+        let ch = input[i..(i + 1)]
+        match ch {
+            "&" => out.push("&amp;"),
+            "<" => out.push("&lt;"),
+            ">" => out.push("&gt;"),
+            "\"" => out.push("&quot;"),
+            "'" => out.push("&#39;"),
+            "/" => out.push("&#x2F;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+pub fn sanitize_csv_cell(raw: str) -> str {
+    if raw.is_empty() {
+        return ""
+    }
+    let first = raw.byte(0)
+    let safe = if first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r' {
+        "'$raw"
+    } else {
+        raw.clone()
+    }
+    safe
+}

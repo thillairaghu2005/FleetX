@@ -1,0 +1,154 @@
+namespace fleetx.core
+
+pub fn format_indian_int(value: i64) -> str {
+    let neg = value < 0
+    let n = if neg { -value } else { value }
+    let raw = "$n"
+    let len = raw.len()
+    if len <= 3 {
+        return if neg { "-$raw" } else { raw }
+    }
+    let prefix_len = len - 3
+    let head = raw[0..prefix_len]
+    let tail = raw[prefix_len..len]
+    let groups: Vec<str> = []
+    let pos = head.len()
+    while pos > 2 {
+        groups.push(head[(pos - 2)..pos].clone())
+        pos -= 2
+    }
+    if pos > 0 {
+        groups.push(head[0..pos].clone())
+    }
+    let out = ""
+    if neg {
+        out.push("-")
+    }
+    let i = groups.len()
+    while i > 0 {
+        i -= 1
+        out.push(groups[i])
+        out.push(",")
+    }
+    out.push(tail)
+    out
+}
+
+pub fn format_inr(amount: f64) -> str {
+    let rounded = std.f64.round(amount).to_i64()
+    if rounded < 0 {
+        "-INR ${format_indian_int(-rounded)}"
+    } else {
+        "INR ${format_indian_int(rounded)}"
+    }
+}
+
+pub fn format_inr_symbol(amount: i64) -> str {
+    if amount < 0 {
+        "-₹${format_indian_int(-amount)}"
+    } else {
+        "₹${format_indian_int(amount)}"
+    }
+}
+
+pub fn format_inr_compact(amount: f64) -> str {
+    let abs_val = std.f64.abs(amount)
+    let sign = if amount < 0.0 { "-" } else { "" }
+    if abs_val >= 10000000.0 {
+        "${sign}₹${format_fixed_1(abs_val / 10000000.0)} Cr"
+    } else if abs_val >= 100000.0 {
+        "${sign}₹${format_fixed_1(abs_val / 100000.0)} L"
+    } else if abs_val >= 1000.0 {
+        "${sign}₹${format_fixed_1(abs_val / 1000.0)}K"
+    } else {
+        "${sign}₹${std.f64.round(abs_val).to_i64()}"
+    }
+}
+
+pub fn format_fixed_1(value: f64) -> str {
+    let neg = value < 0.0
+    let scaled = std.f64.round(std.f64.abs(value) * 10.0).to_i64()
+    let whole = scaled / 10
+    let frac = scaled % 10
+    if neg && scaled > 0 {
+        "-${whole}.${frac}"
+    } else {
+        "${whole}.${frac}"
+    }
+}
+
+pub fn format_fixed_2(value: f64) -> str {
+    let neg = value < 0.0
+    let scaled = std.f64.round(std.f64.abs(value) * 100.0).to_i64()
+    let whole = scaled / 100
+    let frac = scaled % 100
+    let frac_str = if frac < 10 { "0$frac" } else { "$frac" }
+    if neg && scaled > 0 {
+        "-${whole}.${frac_str}"
+    } else {
+        "${whole}.${frac_str}"
+    }
+}
+
+pub fn format_km(value: i64) -> str {
+    "${format_indian_int(value)} km"
+}
+
+pub fn format_litres(value: i64) -> str {
+    "${format_indian_int(value)} L"
+}
+
+pub fn format_pct(value: f64) -> str {
+    "${format_fixed_1(value)}%"
+}
+
+pub fn format_duration(minutes: i64) -> str {
+    let h = minutes / 60
+    let m = minutes % 60
+    if h <= 0 {
+        "${m}m"
+    } else if m == 0 {
+        "${h}h"
+    } else {
+        "${h}h ${m}m"
+    }
+}
+
+fn month_short(m: str) -> str {
+    match m {
+        "01" => "Jan",
+        "02" => "Feb",
+        "03" => "Mar",
+        "04" => "Apr",
+        "05" => "May",
+        "06" => "Jun",
+        "07" => "Jul",
+        "08" => "Aug",
+        "09" => "Sep",
+        "10" => "Oct",
+        "11" => "Nov",
+        "12" => "Dec",
+        _ => m.clone(),
+    }
+}
+
+pub fn format_date_short(iso: str) -> str {
+    if iso.len() < 10 {
+        return if iso.is_empty() { "-" } else { iso.clone() }
+    }
+    let yyyy = iso[0..4].clone()
+    let mm = iso[5..7].clone()
+    let dd = iso[8..10].clone()
+    let mon = month_short(mm)
+    "$dd $mon $yyyy"
+}
+
+pub fn format_datetime_short(iso: str) -> str {
+    if iso.len() < 16 {
+        return format_date_short(iso)
+    }
+    let date_part = format_date_short(iso)
+    let hh = iso[11..13]
+    let mi = iso[14..16]
+    "$date_part, $hh:$mi UTC"
+}

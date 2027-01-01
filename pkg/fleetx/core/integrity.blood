@@ -1,0 +1,342 @@
+namespace fleetx.core
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum IntegritySeverity {
+    Error,
+    Warning,
+}
+
+@derive(Eq, Show, std.Json)
+pub struct IntegrityFinding {
+    pub code: str
+    pub severity: IntegritySeverity
+    pub entity: str
+    pub record_id: str
+    pub message: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct IntegrityCounts {
+    pub vehicles: u64
+    pub drivers: u64
+    pub shipments: u64
+    pub routes: u64
+    pub maintenance: u64
+    pub fuel: u64
+    pub dispatches: u64
+    pub proofs_of_delivery: u64
+    pub incidents: u64
+    pub compliance_docs: u64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct IntegrityHealthReport {
+    pub checked_at_iso: str
+    pub healthy: bool
+    pub counts: IntegrityCounts
+    pub error_count: u64
+    pub warning_count: u64
+    pub findings: Vec<IntegrityFinding>
+}
+
+pub fn audit_integrity(
+    vehicles: [Vehicle],
+    drivers: [Driver],
+    shipments: [Shipment],
+    routes: [FleetRoute],
+    maintenance: [MaintenanceRecord],
+    fuel: [FuelTransaction],
+    dispatches: [DispatchRecord],
+    pods: [ProofOfDelivery],
+    incidents_count: u64,
+    compliance_count: u64,
+) -> IntegrityHealthReport {
+    let findings: Vec<IntegrityFinding> = []
+
+    let vehicle_ids: Set<str> = Set.new()
+    let reg_nums: Set<str> = Set.new()
+    let vehicle_cap: Map<str, i64> = Map.new()
+    let vehicle_plate: Map<str, str> = Map.new()
+    for v in vehicles {
+        if vehicle_ids.contains(v.id) {
+            findings.push(IntegrityFinding {
+                code: "DUP_ID",
+                severity: .Error,
+                entity: "Vehicle",
+                record_id: v.id.clone(),
+                message: "Duplicate vehicle ID",
+            })
+        }
+        let _ = vehicle_ids.insert(v.id.clone())
+        vehicle_cap.insert(v.id.clone(), v.capacity_kg)
+        vehicle_plate.insert(v.id.clone(), v.registration_number.clone())
+
+        if reg_nums.contains(v.registration_number) {
+            findings.push(IntegrityFinding {
+                code: "DUP_REG",
+                severity: .Error,
+                entity: "Vehicle",
+                record_id: v.id.clone(),
+                message: "Duplicate plate ${v.registration_number}",
+            })
+        }
+        let _ = reg_nums.insert(v.registration_number.clone())
+
+        if v.fuel_level_pct < 0 || v.fuel_level_pct > 100 || v.mileage_km < 0 {
+            findings.push(IntegrityFinding {
+                code: "NEG_METRIC",
+                severity: .Error,
+                entity: "Vehicle",
+                record_id: v.id.clone(),
+                message: "Invalid fuel or odometer range",
+            })
+        }
+    }
+
+    let driver_ids: Set<str> = Set.new()
+    for d in drivers {
+        if driver_ids.contains(d.id) {
+            findings.push(IntegrityFinding {
+                code: "DUP_ID",
+                severity: .Error,
+                entity: "Driver",
+                record_id: d.id.clone(),
+                message: "Duplicate driver ID",
+            })
+        }
+        let _ = driver_ids.insert(d.id.clone())
+    }
+
+    let route_ids: Set<str> = Set.new()
+    for r in routes {
+        if route_ids.contains(r.id) {
+            findings.push(IntegrityFinding {
+                code: "DUP_ID",
+                severity: .Error,
+                entity: "Route",
+                record_id: r.id.clone(),
+                message: "Duplicate route ID",
+            })
+        }
+        let _ = route_ids.insert(r.id.clone())
+        if r.total_distance_km <= 0 {
+            findings.push(IntegrityFinding {
+                code: "INVALID_DIST",
+                severity: .Error,
+                entity: "Route",
+                record_id: r.id.clone(),
+                message: "Non-positive route distance",
+            })
+        }
+    }
+
+    for v in vehicles {
+        if v.assigned_driver_id is .Some(did) {
+            if !driver_ids.contains(did) {
+                findings.push(IntegrityFinding {
+                    code: "FK_DRIVER",
+                    severity: .Error,
+                    entity: "Vehicle",
+                    record_id: v.id.clone(),
+                    message: "Missing driver $did",
+                })
+            }
+        }
+        if v.current_route_id is .Some(rid) {
+            if !route_ids.contains(rid) {
+                findings.push(IntegrityFinding {
+                    code: "FK_ROUTE",
+                    severity: .Error,
+                    entity: "Vehicle",
+                    record_id: v.id.clone(),
+                    message: "Missing route $rid",
+                })
+            }
+        }
+    }
+
+    let shipment_ids: Set<str> = Set.new()
+    let tracking_nums: Set<str> = Set.new()
+    for s in shipments {
+        if shipment_ids.contains(s.id) {
+            findings.push(IntegrityFinding {
+                code: "DUP_ID",
+                severity: .Error,
+                entity: "Shipment",
+                record_id: s.id.clone(),
+                message: "Duplicate shipment ID",
+            })
+        }
+        let _ = shipment_ids.insert(s.id.clone())
+
+        if tracking_nums.contains(s.tracking_number) {
+            findings.push(IntegrityFinding {
+                code: "DUP_TRK",
+                severity: .Error,
+                entity: "Shipment",
+                record_id: s.id.clone(),
+                message: "Duplicate tracking ${s.tracking_number}",
+            })
+        }
+        let _ = tracking_nums.insert(s.tracking_number.clone())
+
+        if !route_ids.contains(s.route_id) {
+            findings.push(IntegrityFinding {
+                code: "FK_ROUTE",
+                severity: .Error,
+                entity: "Shipment",
+                record_id: s.id.clone(),
+                message: "Missing route ${s.route_id}",
+            })
+        }
+        if s.assigned_vehicle_id is .Some(vid) {
+            if !vehicle_ids.contains(vid) {
+                findings.push(IntegrityFinding {
+                    code: "FK_VEHICLE",
+                    severity: .Error,
+                    entity: "Shipment",
+                    record_id: s.id.clone(),
+                    message: "Missing vehicle $vid",
+                })
+            } else if vehicle_cap.lookup(vid) is .Some(cap) {
+                if s.weight_kg > cap {
+                    let plate = vehicle_plate.get(vid) ?? vid.clone()
+                    findings.push(IntegrityFinding {
+                        code: "CAP_EXCEEDED",
+                        severity: .Warning,
+                        entity: "Shipment",
+                        record_id: s.id.clone(),
+                        message: "Payload ${s.weight_kg} kg exceeds $plate capacity ($cap kg)",
+                    })
+                }
+            }
+        }
+        if s.assigned_driver_id is .Some(did) {
+            if !driver_ids.contains(did) {
+                findings.push(IntegrityFinding {
+                    code: "FK_DRIVER",
+                    severity: .Error,
+                    entity: "Shipment",
+                    record_id: s.id.clone(),
+                    message: "Missing driver $did",
+                })
+            }
+        }
+        if s.weight_kg <= 0 || s.value_inr <= 0 {
+            findings.push(IntegrityFinding {
+                code: "NEG_QTY",
+                severity: .Error,
+                entity: "Shipment",
+                record_id: s.id.clone(),
+                message: "Non-positive shipment weight/value",
+            })
+        }
+    }
+
+    for m in maintenance {
+        if !vehicle_ids.contains(m.vehicle_id) {
+            findings.push(IntegrityFinding {
+                code: "FK_VEHICLE",
+                severity: .Error,
+                entity: "Maintenance",
+                record_id: m.id.clone(),
+                message: "Missing vehicle ${m.vehicle_id}",
+            })
+        }
+        if m.cost_inr < 0 {
+            findings.push(IntegrityFinding {
+                code: "NEG_COST",
+                severity: .Error,
+                entity: "Maintenance",
+                record_id: m.id.clone(),
+                message: "Negative maintenance cost",
+            })
+        }
+    }
+
+    let fuel_ids: Set<str> = Set.new()
+    for f in fuel {
+        if fuel_ids.contains(f.id) {
+            findings.push(IntegrityFinding {
+                code: "DUP_TXN",
+                severity: .Error,
+                entity: "Fuel",
+                record_id: f.id.clone(),
+                message: "Duplicate fuel transaction ID",
+            })
+        }
+        let _ = fuel_ids.insert(f.id.clone())
+        if !vehicle_ids.contains(f.vehicle_id) {
+            findings.push(IntegrityFinding {
+                code: "FK_VEHICLE",
+                severity: .Error,
+                entity: "Fuel",
+                record_id: f.id.clone(),
+                message: "Missing vehicle ${f.vehicle_id}",
+            })
+        }
+        if f.quantity_litres <= 0 || f.total_cost_inr <= 0 {
+            findings.push(IntegrityFinding {
+                code: "NEG_FUEL",
+                severity: .Error,
+                entity: "Fuel",
+                record_id: f.id.clone(),
+                message: "Non-positive fuel quantity or cost",
+            })
+        }
+    }
+
+    for d in dispatches {
+        if !shipment_ids.contains(d.shipment_id) || !vehicle_ids.contains(d.vehicle_id) || !driver_ids.contains(d.driver_id) {
+            findings.push(IntegrityFinding {
+                code: "FK_DISPATCH",
+                severity: .Error,
+                entity: "Dispatch",
+                record_id: d.id.clone(),
+                message: "Invalid dispatch foreign key reference",
+            })
+        }
+    }
+
+    for p in pods {
+        if !shipment_ids.contains(p.shipment_id) {
+            findings.push(IntegrityFinding {
+                code: "FK_POD",
+                severity: .Error,
+                entity: "POD",
+                record_id: p.id.clone(),
+                message: "Missing shipment ${p.shipment_id}",
+            })
+        }
+    }
+
+    let err_count: u64 = 0
+    let warn_count: u64 = 0
+    for f in findings {
+        if f.severity == .Error {
+            err_count += 1
+        } else {
+            warn_count += 1
+        }
+    }
+
+    IntegrityHealthReport {
+        checked_at_iso: DEMO_NOW_ISO,
+        healthy: err_count == 0,
+        counts: IntegrityCounts {
+            vehicles: vehicles.len(),
+            drivers: drivers.len(),
+            shipments: shipments.len(),
+            routes: routes.len(),
+            maintenance: maintenance.len(),
+            fuel: fuel.len(),
+            dispatches: dispatches.len(),
+            proofs_of_delivery: pods.len(),
+            incidents: incidents_count,
+            compliance_docs: compliance_count,
+        },
+        error_count: err_count,
+        warning_count: warn_count,
+        findings,
+    }
+}

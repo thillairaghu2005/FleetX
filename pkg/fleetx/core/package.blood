@@ -1,0 +1,8 @@
+Package {
+    name: "fleetx.core"
+    version: "3.0.0"
+    caps: []
+    deps: [
+        Dep { name: "csv", source: .Blood }
+    ]
+}

@@ -1,0 +1,322 @@
+namespace fleetx.data
+
+pub const PRIMARY_ORGANIZATION_ID: str = "ORG-DEMO"
+
+pub fn default_settings() -> fleetx.core.FleetSettings {
+    fleetx.core.FleetSettings {
+        organization_name: "FleetX Logistics Pvt. Ltd.",
+        organization_code: "FX-IN-SOUTH",
+        contact_email: "ops@fleetx.in",
+        support_phone: "+91 44 4290 1840",
+        headquarters: "Guindy Industrial Estate, Chennai, Tamil Nadu 600032",
+        timezone: "Asia/Kolkata",
+        currency: "INR",
+        distance_unit: "km",
+        fuel_unit: "L",
+        date_format: "dd MMM yyyy",
+        email_alerts: true,
+        delay_alerts: true,
+        maintenance_reminders: true,
+        fuel_anomaly_alerts: true,
+        low_fuel_threshold_pct: 25,
+        speed_limit_kmh: 75,
+        idle_alert_minutes: 30,
+        default_diesel_price_inr: 94.3,
+        default_petrol_price_inr: 102.6,
+        default_cng_price_inr: 85.4,
+        default_ev_price_per_kwh_inr: 14.2,
+        service_interval_km: 20000,
+        service_interval_days: 90,
+        compact_tables: false,
+        sidebar_default_collapsed: false,
+    }
+}
+
+pub fn create_initial_organizations() -> Vec<fleetx.core.Organization> {
+    [
+        fleetx.core.Organization {
+            id: PRIMARY_ORGANIZATION_ID,
+            name: "FleetX Demo Logistics",
+            slug: "fleetx-demo-logistics",
+            description: "Primary enterprise demonstration organization covering South & West India line-haul, cold chain, and last-mile corridors.",
+            industry: "Logistics Provider",
+            email: "ops@fleetx.in",
+            phone: "+91 44 4290 1840",
+            website: "https://fleetx.example.in",
+            address: "Guindy Industrial Estate, Phase II",
+            city: "Chennai",
+            state: "Tamil Nadu",
+            country: "India",
+            logo: "/branding/fleetx-mark.svg",
+            status: .Active,
+            created_at: "2025-04-12T09:00:00.000Z",
+            updated_at: fleetx.core.DEMO_NOW_ISO,
+            driver_count_hint: 75,
+        },
+        fleetx.core.Organization {
+            id: "ORG-CHN-EXP",
+            name: "Chennai Express Logistics",
+            slug: "chennai-express-logistics",
+            description: "Regional express freight and port-to-hub drayage operator serving Tamil Nadu & Puducherry industrial clusters.",
+            industry: "Transportation",
+            email: "dispatch@chennaiexpress.example.in",
+            phone: "+91 44 2814 5590",
+            website: "https://chennaiexpress.example.in",
+            address: "Sriperumbudur Logistics Park, SIPCOT",
+            city: "Chennai",
+            state: "Tamil Nadu",
+            country: "India",
+            logo: "/branding/fleetx-mark.svg",
+            status: .Active,
+            created_at: "2025-09-18T10:30:00.000Z",
+            updated_at: fleetx.core.DEMO_NOW_ISO,
+            driver_count_hint: 18,
+        },
+        fleetx.core.Organization {
+            id: "ORG-SOUTH-CRG",
+            name: "Southern Cargo Solutions",
+            slug: "southern-cargo-solutions",
+            description: "Interstate contract cargo, pharmaceuticals cold-chain, and e-commerce trunk carrier headquartered in Bengaluru.",
+            industry: "Cargo and Freight",
+            email: "control@southerncargo.example.in",
+            phone: "+91 80 4120 7730",
+            website: "https://southerncargo.example.in",
+            address: "Peenya Industrial Area, Stage III",
+            city: "Bengaluru",
+            state: "Karnataka",
+            country: "India",
+            logo: "/branding/fleetx-mark.svg",
+            status: .Active,
+            created_at: "2026-01-22T08:15:00.000Z",
+            updated_at: fleetx.core.DEMO_NOW_ISO,
+            driver_count_hint: 30,
+        },
+    ]
+}
+
+pub fn create_initial_members_by_org() -> Map<str, Vec<fleetx.core.OrganizationMember>> {
+    let m: Map<str, Vec<fleetx.core.OrganizationMember>> = Map.new()
+    let demo_members: Vec<fleetx.core.OrganizationMember> = [
+        fleetx.core.OrganizationMember { id: "MEM-DEMO-01", organization_id: PRIMARY_ORGANIZATION_ID, name: "Raghav Venkat", email: "raghav.venkat@fleetx.in", role: .OrganizationAdministrator, membership_status: .Active, joined_at: "2025-04-12T09:00:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-DEMO-02", organization_id: PRIMARY_ORGANIZATION_ID, name: "Ananya Subramanian", email: "ananya.s@fleetx.in", role: .FleetManager, membership_status: .Active, joined_at: "2025-05-03T10:15:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-DEMO-03", organization_id: PRIMARY_ORGANIZATION_ID, name: "Karthik Sundaram", email: "karthik.dispatch@fleetx.in", role: .Dispatcher, membership_status: .Active, joined_at: "2025-06-19T11:30:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-DEMO-04", organization_id: PRIMARY_ORGANIZATION_ID, name: "Meenakshi Iyer", email: "meenakshi.fin@fleetx.in", role: .FinanceManager, membership_status: .Active, joined_at: "2025-07-24T09:45:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-DEMO-05", organization_id: PRIMARY_ORGANIZATION_ID, name: "Prakash Rajendran", email: "prakash.audit@fleetx.in", role: .ReadOnlyAuditor, membership_status: .Active, joined_at: "2025-10-08T14:20:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-DEMO-06", organization_id: PRIMARY_ORGANIZATION_ID, name: "Vignesh Balaji", email: "vignesh.maint@fleetx.in", role: .MaintenanceManager, membership_status: .Active, joined_at: "2025-11-11T08:50:00.000Z" },
+    ]
+    m.insert(PRIMARY_ORGANIZATION_ID.clone(), move demo_members)
+    let chn_members: Vec<fleetx.core.OrganizationMember> = [
+        fleetx.core.OrganizationMember { id: "MEM-CHN-01", organization_id: "ORG-CHN-EXP", name: "Senthil Murugan", email: "senthil@chennaiexpress.example.in", role: .OrganizationAdministrator, membership_status: .Active, joined_at: "2025-09-18T10:30:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-CHN-02", organization_id: "ORG-CHN-EXP", name: "Deepika Natarajan", email: "deepika@chennaiexpress.example.in", role: .FleetManager, membership_status: .Active, joined_at: "2025-10-02T09:00:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-CHN-03", organization_id: "ORG-CHN-EXP", name: "Harish Kumar", email: "harish@chennaiexpress.example.in", role: .Dispatcher, membership_status: .Active, joined_at: "2025-11-14T12:15:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-CHN-04", organization_id: "ORG-CHN-EXP", name: "Divya Krishnan", email: "divya@chennaiexpress.example.in", role: .Driver, membership_status: .Inactive, joined_at: "2026-02-05T15:00:00.000Z" },
+    ]
+    m.insert("ORG-CHN-EXP", move chn_members)
+    let sth_members: Vec<fleetx.core.OrganizationMember> = [
+        fleetx.core.OrganizationMember { id: "MEM-STH-01", organization_id: "ORG-SOUTH-CRG", name: "Nandini Gowda", email: "nandini@southerncargo.example.in", role: .OrganizationAdministrator, membership_status: .Active, joined_at: "2026-01-22T08:15:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-STH-02", organization_id: "ORG-SOUTH-CRG", name: "Rohan Deshmukh", email: "rohan@southerncargo.example.in", role: .SuperAdministrator, membership_status: .Active, joined_at: "2026-01-25T10:00:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-STH-03", organization_id: "ORG-SOUTH-CRG", name: "Shruti Nair", email: "shruti@southerncargo.example.in", role: .FleetManager, membership_status: .Active, joined_at: "2026-02-11T11:40:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-STH-04", organization_id: "ORG-SOUTH-CRG", name: "Aravind Shetty", email: "aravind@southerncargo.example.in", role: .Dispatcher, membership_status: .Active, joined_at: "2026-03-04T09:25:00.000Z" },
+        fleetx.core.OrganizationMember { id: "MEM-STH-05", organization_id: "ORG-SOUTH-CRG", name: "Kavitha Rao", email: "kavitha@southerncargo.example.in", role: .Customer, membership_status: .Active, joined_at: "2026-04-17T13:10:00.000Z" },
+    ]
+    m.insert("ORG-SOUTH-CRG", move sth_members)
+    m
+}
+
+pub fn generate_scoped_org_vehicles(
+    organization_id: str,
+    prefix_code: str,
+    rto_prefix: str,
+    count: i64,
+    routes: [fleetx.core.FleetRoute],
+    drivers: [fleetx.core.Driver],
+    driver_limit: i64,
+) -> Vec<fleetx.core.Vehicle> {
+    let vtypes: [fleetx.core.VehicleType; 6] = [.Truck, .Heavy, .LightCommercial, .Van, .Delivery, .Truck]
+    let mfgs: [str; 6] = ["Tata Motors", "BharatBenz", "Mahindra", "Force Motors", "Tata Motors", "Ashok Leyland"]
+    let models: [str; 6] = ["LPT 1618", "4828TT", "Bolero Pik-Up", "Traveller Delivery", "Ace EV", "Boss 1415"]
+    let caps: [i64; 6] = [16200, 32000, 1700, 2400, 600, 14000]
+    let fuels: [fleetx.core.FuelType; 6] = [.Diesel, .Diesel, .CNG, .Diesel, .Electric, .Diesel]
+    let effs: [f64; 6] = [6.1, 4.1, 14.2, 11.8, 20.5, 6.4]
+    let status_cycle: [fleetx.core.VehicleStatus; 8] = [
+        .InTransit, .InTransit, .Available, .Idle, .Available, .Maintenance, .InTransit, .Offline,
+    ]
+    let letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    let rng = fleetx.core.create_rng(9001u32 + count.to_u32() * 17u32)
+    let out: Vec<fleetx.core.Vehicle> = []
+
+    for idx in 0i64..count {
+        let u = (idx % 6).to_u64()
+        let num_str = fleetx.core.pad3(idx + 1)
+        let id = "$prefix_code-VH-$num_str"
+        let status = status_cycle[(idx % 8).to_u64()]
+        let r_idx = ((idx * 3 + count) % routes.len().to_i64()).to_u64()
+        let route = routes[r_idx]
+        let driver_id: Option<str> = if idx < driver_limit && drivers.len() > 0 {
+            .Some(drivers[(idx % drivers.len().to_i64()).to_u64()].id.clone())
+        } else {
+            .None
+        }
+        let progress = if status == .InTransit {
+            fleetx.core.round_2_decimals(0.12 + (idx % 7).to_f64() * 0.11)
+        } else {
+            0.0
+        }
+        let sampled = fleetx.core.sample_along_waypoints(route.waypoints.view_of(), progress)
+        let l1_i = ((idx * 5 + prefix_code.byte(0).to_i64()) % letters.len().to_i64()).to_u64()
+        let l2_i = ((idx * 9 + 3) % letters.len().to_i64()).to_u64()
+        let plate_num = 2100 + ((idx * 73 + count * 19) % 7700)
+        let plate = "$rto_prefix-${letters[l1_i..(l1_i + 1)]}${letters[l2_i..(l2_i + 1)]}-$plate_num"
+
+        out.push(fleetx.core.Vehicle {
+            id: id.clone(),
+            organization_id: organization_id.clone(),
+            vehicle_number: "$prefix_code-$num_str",
+            registration_number: move plate,
+            vehicle_type: vtypes[u],
+            manufacturer: mfgs[u].clone(),
+            model: models[u].clone(),
+            year: 2022 + (idx % 5),
+            fuel_type: fuels[u],
+            capacity_kg: caps[u],
+            assigned_driver_id: move driver_id,
+            current_route_id: .Some(route.id.clone()),
+            current_shipment_id: .None,
+            current_location_name: if status == .InTransit { "En route to ${route.destination}" } else { "${route.origin} Yard" },
+            coordinates: sampled.coordinates,
+            heading: sampled.heading,
+            speed_kmh: if status == .InTransit { 44 + fleetx.core.rng_range_i64(mut rng, 24) } else { 0 },
+            route_progress: progress,
+            status,
+            fuel_level_pct: 32 + fleetx.core.rng_range_i64(mut rng, 64),
+            mileage_km: 14500 + fleetx.core.rng_range_i64(mut rng, 88000),
+            avg_efficiency_km_per_l: effs[u],
+            last_service_date: fleetx.core.days_ago_iso(12 + (idx % 45), 0),
+            next_service_date: fleetx.core.days_ago_iso(-(25 + (idx % 60)), 0),
+            eta_iso: if status == .InTransit { .Some(fleetx.core.days_ago_iso(-1, 0)) } else { .None },
+            last_updated_iso: fleetx.core.DEMO_NOW_ISO,
+            created_at: fleetx.core.days_ago_iso(60 + idx, 0),
+            updated_at: fleetx.core.DEMO_NOW_ISO,
+            created_by: "Org Seed Engine",
+            updated_by: "Org Seed Engine",
+            archived_at: .None,
+        })
+    }
+    out
+}
+
+pub fn generate_scoped_org_shipments(
+    organization_id: str,
+    prefix_code: str,
+    tracking_prefix: i64,
+    count: i64,
+    routes: [fleetx.core.FleetRoute],
+    vehicles: [fleetx.core.Vehicle],
+) -> Vec<fleetx.core.Shipment> {
+    let customers: [str; 8] = [
+        "Sundaram Auto Components", "Madras Port Logistics Ltd", "Deccan Cold Chain Depot", "Karnataka Precision Works",
+        "TVS Industrial Hub", "Biocon Pharma Distribution", "Apex Consumer Supply", "Coromandel Retail Freight",
+    ]
+    let stypes: [fleetx.core.ShipmentType; 6] = [
+        .GeneralFreight, .ColdChain, .ExpressParcel, .IndustrialParts, .FmcgRetail, .Pharmaceuticals,
+    ]
+    let statuses: [fleetx.core.ShipmentStatus; 8] = [
+        .Delivered, .Delivered, .InTransit, .OutForDelivery, .PickedUp, .Confirmed, .Pending, .Delayed,
+    ]
+    let priorities: [fleetx.core.ShipmentPriority; 3] = [.Standard, .Express, .Priority]
+    let rng = fleetx.core.create_rng(9501u32 + count.to_u32() * 29u32)
+
+    let usable: Vec<u64> = []
+    for vi in 0..vehicles.len() {
+        if vehicles[vi].status != .Maintenance && vehicles[vi].archived_at is .None {
+            usable.push(vi)
+        }
+    }
+
+    let out: Vec<fleetx.core.Shipment> = []
+    for idx in 0i64..count {
+        let seq = 1001 + idx
+        let id = "$prefix_code-SHP-$seq"
+        let route = routes[((idx * 2 + 1) % routes.len().to_i64()).to_u64()]
+        let status = statuses[(idx % 8).to_u64()]
+        let priority = priorities[(idx % 3).to_u64()]
+        let veh_opt: Option<u64> = if usable.len() > 0 && status != .Pending {
+            .Some(usable[(idx % usable.len().to_i64()).to_u64()])
+        } else {
+            .None
+        }
+        let assigned_vid: Option<str> = if veh_opt is .Some(vi) { .Some(vehicles[vi].id.clone()) } else { .None }
+        let assigned_did: Option<str> = if veh_opt is .Some(vi) { vehicles[vi].assigned_driver_id.clone() } else { .None }
+        let cap_max = if veh_opt is .Some(vi) { vehicles[vi].capacity_kg } else { 4500 }
+        let raw_w = 450 + fleetx.core.rng_range_i64(mut rng, 3800)
+        let weight_kg = if raw_w < cap_max { raw_w } else { cap_max }
+        let created_date = fleetx.core.days_ago_iso(1 + (idx % 40), 0)
+        let expected_date = fleetx.core.days_ago_iso((idx % 12) - 5, 0)
+        let actual_date: Option<str> = if status == .Delivered { .Some(fleetx.core.days_ago_iso(idx % 6, 0)) } else { .None }
+
+        let timeline: Vec<fleetx.core.ShipmentTimelineEvent> = [
+            fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV1",
+                previous_status: .None,
+                status: .Pending,
+                location: "${route.origin} Hub",
+                timestamp_iso: created_date.clone(),
+                actor: "Dispatch System",
+                note: "Consignment registered in organization manifest.",
+            },
+        ]
+        if status != .Pending {
+            let ts = if actual_date is .Some(ad) { ad.clone() } else { fleetx.core.DEMO_NOW_ISO }
+            timeline.push(fleetx.core.ShipmentTimelineEvent {
+                id: "$id-EV2",
+                previous_status: .Some(.Pending),
+                status,
+                location: if status == .Delivered { "${route.destination} Hub" } else { "${route.origin} Corridor" },
+                timestamp_iso: move ts,
+                actor: "Operations Desk",
+                note: "Status updated to ${fleetx.core.shipment_status_label(status)}.",
+            })
+        }
+
+        let tail_num = 40100000 + ((idx * 3571) % 59000000)
+        let contact = "+91 98$tail_num"
+        let on_time: Option<bool> = if status == .Delivered {
+            .Some(idx % 5 != 0)
+        } else if status == .Delayed {
+            .Some(false)
+        } else {
+            .None
+        }
+
+        out.push(fleetx.core.Shipment {
+            id: id.clone(),
+            organization_id: organization_id.clone(),
+            shipment_number: id.clone(),
+            tracking_number: "FX${tracking_prefix + seq}",
+            origin: route.origin.clone(),
+            destination: route.destination.clone(),
+            customer_name: customers[(idx % 8).to_u64()].clone(),
+            customer_contact: move contact,
+            assigned_vehicle_id: move assigned_vid,
+            assigned_driver_id: move assigned_did,
+            route_id: route.id.clone(),
+            weight_kg,
+            shipment_type: stypes[(idx % 6).to_u64()],
+            priority,
+            value_inr: 85000 + fleetx.core.rng_range_i64(mut rng, 480000),
+            created_date: created_date.clone(),
+            expected_delivery_date: move expected_date,
+            actual_delivery_date: move actual_date,
+            status,
+            on_time,
+            delivery_notes: "${fleetx.core.shipment_priority_label(priority)} corridor consignment via ${route.code}.",
+            timeline: move timeline,
+            created_at: move created_date,
+            updated_at: fleetx.core.DEMO_NOW_ISO,
+            created_by: "Org Seed Engine",
+            updated_by: "Org Seed Engine",
+            archived_at: .None,
+        })
+    }
+    out
+}

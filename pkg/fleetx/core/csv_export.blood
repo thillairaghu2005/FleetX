@@ -1,0 +1,22 @@
+namespace fleetx.core
+
+pub fn encode_csv_rows(headers: [str], rows: [Vec<str>]) -> str {
+    let out = std.bytes.Bytes.new()
+    let opts = csv.Options {}
+    write_csv_line(mut out, headers, opts)
+    for row in rows {
+        out.push_str("\r\n")
+        write_csv_line(mut out, row.view_of(), opts)
+    }
+    out.to_str() ?? ""
+}
+
+fn write_csv_line(mut out: std.bytes.Bytes, cells: [str], opts: csv.Options) {
+    for i in 0..cells.len() {
+        if i > 0 {
+            out.push_byte(',')
+        }
+        let clean = sanitize_csv_cell(cells[i])
+        csv.write_field(mut out, std.bytes.of_str(clean).view_of(), opts)
+    }
+}

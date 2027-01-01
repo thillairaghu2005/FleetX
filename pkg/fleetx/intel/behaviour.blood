@@ -1,0 +1,77 @@
+namespace fleetx.intel
+
+@derive(Eq, Show, std.Json)
+pub struct DriverTelemetryEvent {
+    pub id: str
+    pub event_type: str
+    pub location: str
+    pub value_label: str
+    pub timestamp_iso: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct DriverBehaviourProfile {
+    pub driver_id: str
+    pub harsh_braking_count: i64
+    pub rapid_accel_count: i64
+    pub excessive_idling_min: i64
+    pub speeding_count: i64
+    pub consistency_score: i64
+    pub safety_score: i64
+    pub events: Vec<DriverTelemetryEvent>
+}
+
+pub fn compute_driver_behaviour(drivers: [fleetx.core.Driver]) -> Vec<DriverBehaviourProfile> {
+    let out: Vec<DriverBehaviourProfile> = []
+    for idx in 0..drivers.len() {
+        let i = idx.to_i64()
+        let d = drivers[idx]
+        let harsh = (i * 3) % 7
+        let rapid = (i * 5) % 9
+        let idle_min = 12 + ((i * 11) % 68)
+        let speeding: i64 = if i % 8 == 0 { 3 } else if i % 4 == 0 { 1 } else { 0 }
+
+        let penalty = harsh.to_f64() * 2.5 + rapid.to_f64() * 1.8 + std.f64.round(idle_min.to_f64() / 15.0) * 1.5 + speeding.to_f64() * 5.0
+        let safety = std.num.clamp(std.f64.round(100.0 - penalty).to_i64(), 58, 99)
+        let consistency = std.num.clamp(std.f64.round(d.rating * 19.2 - harsh.to_f64()).to_i64(), 62, 99)
+
+        let events: Vec<DriverTelemetryEvent> = []
+        if harsh > 0 {
+            events.push(DriverTelemetryEvent {
+                id: "${d.id}-EV1",
+                event_type: "Harsh Braking",
+                location: "${d.base_city} Bypass",
+                value_label: "$harsh events (-0.45g)",
+                timestamp_iso: fleetx.core.days_ago_iso(0, -((i % 5) + 1) * 10),
+            })
+        }
+        if speeding > 0 {
+            events.push(DriverTelemetryEvent {
+                id: "${d.id}-EV2",
+                event_type: "Speeding",
+                location: "NH-48 Corridor",
+                value_label: "${78 + (i % 9)} km/h (limit 75 km/h)",
+                timestamp_iso: fleetx.core.days_ago_iso(1, -(i % 4) * 10),
+            })
+        }
+        events.push(DriverTelemetryEvent {
+            id: "${d.id}-EV3",
+            event_type: "Excessive Idling",
+            location: "${d.base_city} Loading Dock",
+            value_label: "$idle_min min engine idle",
+            timestamp_iso: fleetx.core.days_ago_iso(1, -50),
+        })
+
+        out.push(DriverBehaviourProfile {
+            driver_id: d.id.clone(),
+            harsh_braking_count: harsh,
+            rapid_accel_count: rapid,
+            excessive_idling_min: idle_min,
+            speeding_count: speeding,
+            consistency_score: consistency,
+            safety_score: safety,
+            events: move events,
+        })
+    }
+    out
+}

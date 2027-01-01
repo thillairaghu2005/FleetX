@@ -1,0 +1,131 @@
+namespace fleetx.data
+
+priv fn maint_desc(t: fleetx.core.MaintenanceType, idx: i64) -> str {
+    let even = idx % 2 == 0
+    match t {
+        .PreventiveMaintenance => if even { "Scheduled 25,000 km multi-point inspection and filter swap." } else { "Quarterly fleet compliance check and lubrication." },
+        .CorrectiveMaintenance => if even { "Coolant hose leak remediation and pressure test." } else { "Suspension bush replacement on rear axle." },
+        .EngineService => if even { "Injector cleaning and turbocharger seal calibration." } else { "ECU diagnostics and timing belt inspection." },
+        .BrakeInspection => if even { "Air-brake line pressure check and pad resurfacing." } else { "ABS sensor diagnostic and caliper alignment." },
+        .TyreReplacement => if even { "Replaced rear dual radial tyres and wheel balancing." } else { "Steer axle tyre rotation and tread depth audit." },
+        .OilChange => if even { "Synthetic engine oil and cartridge filter replacement." } else { "Differential and gearbox fluid top-up." },
+        .BatteryReplacement => if even { "Replaced 24V heavy-duty AGM battery pack." } else { "EV traction pack cell balancing and thermal test." },
+        .GeneralInspection => if even { "Pre-monsoon wiper, lighting, and safety kit audit." } else { "Annual fitness certification preparation check." },
+    }
+}
+
+priv fn maint_cost_range(t: fleetx.core.MaintenanceType) -> (i64, i64) {
+    match t {
+        .PreventiveMaintenance => (6500, 14500),
+        .CorrectiveMaintenance => (12000, 38000),
+        .EngineService => (18000, 52000),
+        .BrakeInspection => (4200, 12800),
+        .TyreReplacement => (19000, 48000),
+        .OilChange => (3400, 8600),
+        .BatteryReplacement => (8500, 26000),
+        .GeneralInspection => (2200, 5800),
+    }
+}
+
+pub fn generate_maintenance(vehicles: [fleetx.core.Vehicle]) -> Vec<fleetx.core.MaintenanceRecord> {
+    let maint_types: [fleetx.core.MaintenanceType; 8] = [
+        .PreventiveMaintenance,
+        .CorrectiveMaintenance,
+        .EngineService,
+        .BrakeInspection,
+        .TyreReplacement,
+        .OilChange,
+        .BatteryReplacement,
+        .GeneralInspection,
+    ]
+    let providers: [str; 8] = [
+        "FleetX Central Workshop - Chennai",
+        "TVS Commercial Service - Bengaluru",
+        "Sri Sai Heavy Fleet Care - Hyderabad",
+        "Kovai Truck Maintenance - Coimbatore",
+        "Apex Auto Diagnostics - Hosur",
+        "Deccan Diesel Works - Vijayawada",
+        "Western Corridor Garage - Pune",
+        "Malabar Fleet Solutions - Kochi",
+    ]
+    let priorities: [fleetx.core.MaintenancePriority; 3] = [.Low, .Medium, .High]
+
+    let rng = fleetx.core.create_rng(5077u32)
+    let maint_veh_indices: Vec<u64> = []
+    for vi in 0..vehicles.len() {
+        if vehicles[vi].status == .Maintenance {
+            maint_veh_indices.push(vi)
+        }
+    }
+
+    let out: Vec<fleetx.core.MaintenanceRecord> = []
+    for i in 0i64..80i64 {
+        let id = "MNT-${fleetx.core.pad3(i + 1)}"
+        let status: fleetx.core.MaintenanceStatus = if i < 12 {
+            .InProgress
+        } else if i < 22 {
+            .Overdue
+        } else if i < 42 {
+            .Scheduled
+        } else {
+            .Completed
+        }
+
+        let veh_idx = if i.to_u64() < maint_veh_indices.len() {
+            maint_veh_indices[i.to_u64()]
+        } else {
+            ((i * 3) % vehicles.len().to_i64()).to_u64()
+        }
+        let v = vehicles[veh_idx]
+        let mtype = maint_types[(i % 8).to_u64()]
+        let desc = maint_desc(mtype, i)
+        let provider = providers[(i % 8).to_u64()]
+
+        let priority: fleetx.core.MaintenancePriority = if status == .Overdue {
+            if i % 2 == 0 { .Critical } else { .High }
+        } else if status == .InProgress {
+            if i % 3 == 0 { .High } else { .Medium }
+        } else {
+            priorities[(i % 3).to_u64()]
+        }
+
+        let (min_c, max_c) = maint_cost_range(mtype)
+        let raw_cost = min_c.to_f64() + fleetx.core.rng_next_f64(mut rng) * (max_c - min_c).to_f64()
+        let cost_inr = std.f64.round(raw_cost / 100.0).to_i64() * 100
+
+        let scheduled_date = ""
+        let completion_date: Option<str> = .None
+        if status == .Completed {
+            let days_ago = 8 + fleetx.core.rng_range_i64(mut rng, 110)
+            scheduled_date = fleetx.core.days_ago_iso(days_ago, 0)
+            let comp_days = if days_ago > 1 { days_ago - 1 } else { 1 }
+            completion_date = .Some(fleetx.core.days_ago_iso(comp_days, 0))
+        } else if status == .InProgress {
+            scheduled_date = fleetx.core.days_ago_iso(1 + fleetx.core.rng_range_i64(mut rng, 3), 0)
+        } else if status == .Overdue {
+            scheduled_date = fleetx.core.days_ago_iso(3 + fleetx.core.rng_range_i64(mut rng, 14), 0)
+        } else {
+            let ahead = 2 + fleetx.core.rng_range_i64(mut rng, 45)
+            scheduled_date = fleetx.core.epoch_sec_to_iso(fleetx.core.DEMO_NOW_EPOCH_SEC + ahead * 86400)
+        }
+
+        let odo_drop = fleetx.core.rng_range_i64(mut rng, 9000)
+        let odometer_km = if v.mileage_km - odo_drop > 8000 { v.mileage_km - odo_drop } else { 8000 }
+
+        out.push(fleetx.core.MaintenanceRecord {
+            id,
+            vehicle_id: v.id.clone(),
+            maintenance_type: mtype,
+            description: move desc,
+            priority,
+            service_provider: provider.clone(),
+            scheduled_date: move scheduled_date,
+            completion_date: move completion_date,
+            cost_inr,
+            status,
+            odometer_km,
+        })
+    }
+
+    out
+}

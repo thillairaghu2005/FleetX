@@ -1,0 +1,1033 @@
+namespace fleetx.core
+
+@derive(Copy, Eq, Show, std.Json)
+pub struct LatLng {
+    pub lat: f64
+    pub lng: f64
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum VehicleType {
+    Truck,
+    LightCommercial,
+    Van,
+    Delivery,
+    Heavy,
+}
+
+pub fn vehicle_type_label(t: VehicleType) -> str {
+    match t {
+        .Truck => "Truck",
+        .LightCommercial => "Light Commercial",
+        .Van => "Van",
+        .Delivery => "Delivery",
+        .Heavy => "Heavy",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum FuelType {
+    Diesel,
+    Petrol,
+    CNG,
+    Electric,
+}
+
+pub fn fuel_type_label(f: FuelType) -> str {
+    match f {
+        .Diesel => "Diesel",
+        .Petrol => "Petrol",
+        .CNG => "CNG",
+        .Electric => "Electric",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum VehicleStatus {
+    InTransit,
+    Idle,
+    Available,
+    Maintenance,
+    Offline,
+}
+
+pub fn vehicle_status_label(s: VehicleStatus) -> str {
+    match s {
+        .InTransit => "In Transit",
+        .Idle => "Idle",
+        .Available => "Available",
+        .Maintenance => "Maintenance",
+        .Offline => "Offline",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Vehicle {
+    pub id: str
+    pub organization_id: str
+    pub vehicle_number: str
+    pub registration_number: str
+    pub vehicle_type: VehicleType
+    pub manufacturer: str
+    pub model: str
+    pub year: i64
+    pub fuel_type: FuelType
+    pub capacity_kg: i64
+    pub assigned_driver_id: Option<str>
+    pub current_route_id: Option<str>
+    pub current_shipment_id: Option<str>
+    pub current_location_name: str
+    pub coordinates: LatLng
+    pub heading: i64
+    pub speed_kmh: i64
+    pub route_progress: f64
+    pub status: VehicleStatus
+    pub fuel_level_pct: i64
+    pub mileage_km: i64
+    pub avg_efficiency_km_per_l: f64
+    pub last_service_date: str
+    pub next_service_date: str
+    pub eta_iso: Option<str>
+    pub last_updated_iso: str
+    pub created_at: str
+    pub updated_at: str
+    pub created_by: str
+    pub updated_by: str
+    pub archived_at: Option<str>
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum DriverStatus {
+    OnDuty,
+    InTransit,
+    Available,
+    OffDuty,
+    OnLeave,
+}
+
+pub fn driver_status_label(s: DriverStatus) -> str {
+    match s {
+        .OnDuty => "On Duty",
+        .InTransit => "In Transit",
+        .Available => "Available",
+        .OffDuty => "Off Duty",
+        .OnLeave => "On Leave",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum DriverType {
+    LongHaul,
+    Regional,
+    LastMile,
+    Dedicated,
+}
+
+pub fn driver_type_label(t: DriverType) -> str {
+    match t {
+        .LongHaul => "Long Haul",
+        .Regional => "Regional",
+        .LastMile => "Last Mile",
+        .Dedicated => "Dedicated",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Driver {
+    pub id: str
+    pub name: str
+    pub initials: str
+    pub phone: str
+    pub email: str
+    pub license_number: str
+    pub license_expiry_date: str
+    pub driver_type: DriverType
+    pub assigned_vehicle_id: Option<str>
+    pub base_city: str
+    pub experience_years: i64
+    pub total_trips: i64
+    pub completed_deliveries: i64
+    pub failed_deliveries: i64
+    pub rating: f64
+    pub status: DriverStatus
+    pub joined_date: str
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ShipmentStatus {
+    Pending,
+    Confirmed,
+    PickedUp,
+    InTransit,
+    OutForDelivery,
+    Delivered,
+    Delayed,
+    Cancelled,
+}
+
+pub fn shipment_status_label(s: ShipmentStatus) -> str {
+    match s {
+        .Pending => "Pending",
+        .Confirmed => "Confirmed",
+        .PickedUp => "Picked Up",
+        .InTransit => "In Transit",
+        .OutForDelivery => "Out for Delivery",
+        .Delivered => "Delivered",
+        .Delayed => "Delayed",
+        .Cancelled => "Cancelled",
+    }
+}
+
+pub fn parse_shipment_status(s: str) -> Option<ShipmentStatus> {
+    match s {
+        "Pending" => .Some(.Pending),
+        "Confirmed" => .Some(.Confirmed),
+        "Picked Up" => .Some(.PickedUp),
+        "In Transit" => .Some(.InTransit),
+        "Out for Delivery" => .Some(.OutForDelivery),
+        "Delivered" => .Some(.Delivered),
+        "Delayed" => .Some(.Delayed),
+        "Cancelled" => .Some(.Cancelled),
+        _ => .None,
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ShipmentType {
+    GeneralFreight,
+    ColdChain,
+    ExpressParcel,
+    IndustrialParts,
+    FmcgRetail,
+    Pharmaceuticals,
+    Electronics,
+}
+
+pub fn shipment_type_label(t: ShipmentType) -> str {
+    match t {
+        .GeneralFreight => "General Freight",
+        .ColdChain => "Cold Chain",
+        .ExpressParcel => "Express Parcel",
+        .IndustrialParts => "Industrial Parts",
+        .FmcgRetail => "FMCG Retail",
+        .Pharmaceuticals => "Pharmaceuticals",
+        .Electronics => "Electronics",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ShipmentPriority {
+    Standard,
+    Express,
+    Priority,
+}
+
+pub fn shipment_priority_label(p: ShipmentPriority) -> str {
+    match p {
+        .Standard => "Standard",
+        .Express => "Express",
+        .Priority => "Priority",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ShipmentTimelineEvent {
+    pub id: str
+    pub previous_status: Option<ShipmentStatus>
+    pub status: ShipmentStatus
+    pub location: str
+    pub timestamp_iso: str
+    pub actor: str
+    pub note: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Shipment {
+    pub id: str
+    pub organization_id: str
+    pub shipment_number: str
+    pub tracking_number: str
+    pub origin: str
+    pub destination: str
+    pub customer_name: str
+    pub customer_contact: str
+    pub assigned_vehicle_id: Option<str>
+    pub assigned_driver_id: Option<str>
+    pub route_id: str
+    pub weight_kg: i64
+    pub shipment_type: ShipmentType
+    pub priority: ShipmentPriority
+    pub value_inr: i64
+    pub created_date: str
+    pub expected_delivery_date: str
+    pub actual_delivery_date: Option<str>
+    pub status: ShipmentStatus
+    pub on_time: Option<bool>
+    pub delivery_notes: str
+    pub timeline: Vec<ShipmentTimelineEvent>
+    pub created_at: str
+    pub updated_at: str
+    pub created_by: str
+    pub updated_by: str
+    pub archived_at: Option<str>
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum RouteStatus {
+    Active,
+    Scheduled,
+    Delayed,
+    Completed,
+}
+
+pub fn route_status_label(s: RouteStatus) -> str {
+    match s {
+        .Active => "Active",
+        .Scheduled => "Scheduled",
+        .Delayed => "Delayed",
+        .Completed => "Completed",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct RouteStop {
+    pub name: str
+    pub coordinates: LatLng
+    pub distance_from_start_km: i64
+    pub eta_offset_minutes: i64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FleetRoute {
+    pub id: str
+    pub name: str
+    pub code: str
+    pub origin: str
+    pub destination: str
+    pub corridor: str
+    pub stops: Vec<RouteStop>
+    pub waypoints: Vec<LatLng>
+    pub total_distance_km: i64
+    pub actual_distance_km: i64
+    pub estimated_duration_min: i64
+    pub assigned_vehicle_ids: Vec<str>
+    pub assigned_driver_ids: Vec<str>
+    pub shipment_count: i64
+    pub on_time_rate_pct: f64
+    pub status: RouteStatus
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum MaintenanceType {
+    PreventiveMaintenance,
+    CorrectiveMaintenance,
+    EngineService,
+    BrakeInspection,
+    TyreReplacement,
+    OilChange,
+    BatteryReplacement,
+    GeneralInspection,
+}
+
+pub fn maintenance_type_label(t: MaintenanceType) -> str {
+    match t {
+        .PreventiveMaintenance => "Preventive Maintenance",
+        .CorrectiveMaintenance => "Corrective Maintenance",
+        .EngineService => "Engine Service",
+        .BrakeInspection => "Brake Inspection",
+        .TyreReplacement => "Tyre Replacement",
+        .OilChange => "Oil Change",
+        .BatteryReplacement => "Battery Replacement",
+        .GeneralInspection => "General Inspection",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum MaintenancePriority {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+pub fn maintenance_priority_label(p: MaintenancePriority) -> str {
+    match p {
+        .Low => "Low",
+        .Medium => "Medium",
+        .High => "High",
+        .Critical => "Critical",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum MaintenanceStatus {
+    Scheduled,
+    InProgress,
+    Completed,
+    Overdue,
+}
+
+pub fn maintenance_status_label(s: MaintenanceStatus) -> str {
+    match s {
+        .Scheduled => "Scheduled",
+        .InProgress => "In Progress",
+        .Completed => "Completed",
+        .Overdue => "Overdue",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct MaintenanceRecord {
+    pub id: str
+    pub vehicle_id: str
+    pub maintenance_type: MaintenanceType
+    pub description: str
+    pub priority: MaintenancePriority
+    pub service_provider: str
+    pub scheduled_date: str
+    pub completion_date: Option<str>
+    pub cost_inr: i64
+    pub status: MaintenanceStatus
+    pub odometer_km: i64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FuelTransaction {
+    pub id: str
+    pub vehicle_id: str
+    pub registration_number: str
+    pub driver_id: Option<str>
+    pub driver_name: str
+    pub fuel_type: FuelType
+    pub station: str
+    pub quantity_litres: i64
+    pub price_per_litre_inr: f64
+    pub total_cost_inr: i64
+    pub odometer_km: i64
+    pub transaction_date: str
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum NotificationCategory {
+    Shipment,
+    Maintenance,
+    Vehicle,
+    Fuel,
+    Compliance,
+    Incident,
+    Geofence,
+    System,
+}
+
+pub fn notification_category_label(c: NotificationCategory) -> str {
+    match c {
+        .Shipment => "Shipment",
+        .Maintenance => "Maintenance",
+        .Vehicle => "Vehicle",
+        .Fuel => "Fuel",
+        .Compliance => "Compliance",
+        .Incident => "Incident",
+        .Geofence => "Geofence",
+        .System => "System",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum NotificationSeverity {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FleetNotification {
+    pub id: str
+    pub category: NotificationCategory
+    pub severity: NotificationSeverity
+    pub title: str
+    pub description: str
+    pub timestamp_iso: str
+    pub read: bool
+    pub acknowledged: bool
+    pub resolved: bool
+    pub href: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct TrackingEvent {
+    pub id: str
+    pub vehicle_id: str
+    pub registration_number: str
+    pub driver_name: str
+    pub event: str
+    pub location: str
+    pub timestamp_iso: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FleetSettings {
+    pub organization_name: str
+    pub organization_code: str
+    pub contact_email: str
+    pub support_phone: str
+    pub headquarters: str
+    pub timezone: str
+    pub currency: str
+    pub distance_unit: str
+    pub fuel_unit: str
+    pub date_format: str
+    pub email_alerts: bool
+    pub delay_alerts: bool
+    pub maintenance_reminders: bool
+    pub fuel_anomaly_alerts: bool
+    pub low_fuel_threshold_pct: i64
+    pub speed_limit_kmh: i64
+    pub idle_alert_minutes: i64
+    pub default_diesel_price_inr: f64
+    pub default_petrol_price_inr: f64
+    pub default_cng_price_inr: f64
+    pub default_ev_price_per_kwh_inr: f64
+    pub service_interval_km: i64
+    pub service_interval_days: i64
+    pub compact_tables: bool
+    pub sidebar_default_collapsed: bool
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum EnterpriseRole {
+    SuperAdministrator,
+    OrganizationAdministrator,
+    FleetManager,
+    Dispatcher,
+    Driver,
+    MaintenanceManager,
+    FinanceManager,
+    Customer,
+    ReadOnlyAuditor,
+}
+
+pub fn enterprise_role_label(r: EnterpriseRole) -> str {
+    match r {
+        .SuperAdministrator => "Super Administrator",
+        .OrganizationAdministrator => "Organization Administrator",
+        .FleetManager => "Fleet Manager",
+        .Dispatcher => "Dispatcher",
+        .Driver => "Driver",
+        .MaintenanceManager => "Maintenance Manager",
+        .FinanceManager => "Finance Manager",
+        .Customer => "Customer",
+        .ReadOnlyAuditor => "Read-only Auditor",
+    }
+}
+
+pub fn parse_enterprise_role(s: str) -> Option<EnterpriseRole> {
+    match s {
+        "Super Administrator" => .Some(.SuperAdministrator),
+        "Organization Administrator" | "Admin" => .Some(.OrganizationAdministrator),
+        "Fleet Manager" => .Some(.FleetManager),
+        "Dispatcher" => .Some(.Dispatcher),
+        "Driver" => .Some(.Driver),
+        "Maintenance Manager" => .Some(.MaintenanceManager),
+        "Finance Manager" => .Some(.FinanceManager),
+        "Customer" => .Some(.Customer),
+        "Read-only Auditor" => .Some(.ReadOnlyAuditor),
+        _ => .None,
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum OrganizationStatus {
+    Active,
+    Archived,
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Organization {
+    pub id: str
+    pub name: str
+    pub slug: str
+    pub description: str
+    pub industry: str
+    pub email: str
+    pub phone: str
+    pub website: str
+    pub address: str
+    pub city: str
+    pub state: str
+    pub country: str
+    pub logo: str
+    pub status: OrganizationStatus
+    pub created_at: str
+    pub updated_at: str
+    pub driver_count_hint: i64
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum MembershipStatus {
+    Active,
+    Inactive,
+}
+
+@derive(Eq, Show, std.Json)
+pub struct OrganizationMember {
+    pub id: str
+    pub organization_id: str
+    pub name: str
+    pub email: str
+    pub role: EnterpriseRole
+    pub membership_status: MembershipStatus
+    pub joined_at: str
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum DispatchStatus {
+    PendingApproval,
+    Approved,
+    Dispatched,
+    Rejected,
+}
+
+pub fn dispatch_status_label(s: DispatchStatus) -> str {
+    match s {
+        .PendingApproval => "Pending Approval",
+        .Approved => "Approved",
+        .Dispatched => "Dispatched",
+        .Rejected => "Rejected",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct DispatchRecord {
+    pub id: str
+    pub shipment_id: str
+    pub vehicle_id: str
+    pub driver_id: str
+    pub route_id: str
+    pub status: DispatchStatus
+    pub assigned_by: str
+    pub approved_by: Option<str>
+    pub created_at_iso: str
+    pub dispatched_at_iso: Option<str>
+    pub notes: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ProofOfDelivery {
+    pub id: str
+    pub shipment_id: str
+    pub receiver_name: str
+    pub receiver_phone: str
+    pub signature_svg: str
+    pub photo_label: str
+    pub timestamp_iso: str
+    pub coordinates: LatLng
+    pub location_name: str
+    pub remarks: str
+    pub is_simulated: bool
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum GeofenceZoneType {
+    Warehouse,
+    DeliveryHub,
+    RestrictedZone,
+    TollPlaza,
+}
+
+pub fn geofence_zone_type_label(t: GeofenceZoneType) -> str {
+    match t {
+        .Warehouse => "Warehouse",
+        .DeliveryHub => "Delivery Hub",
+        .RestrictedZone => "Restricted Zone",
+        .TollPlaza => "Toll Plaza",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct GeofenceZone {
+    pub id: str
+    pub name: str
+    pub zone_type: GeofenceZoneType
+    pub city: str
+    pub center: LatLng
+    pub radius_km: i64
+    pub active: bool
+    pub alert_on_entry: bool
+    pub alert_on_exit: bool
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum GeofenceEventType {
+    Entered,
+    Exited,
+    RouteDeviation,
+    ExtendedStop,
+}
+
+pub fn geofence_event_type_label(t: GeofenceEventType) -> str {
+    match t {
+        .Entered => "Entered",
+        .Exited => "Exited",
+        .RouteDeviation => "Route Deviation",
+        .ExtendedStop => "Extended Stop",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct GeofenceEvent {
+    pub id: str
+    pub zone_id: str
+    pub zone_name: str
+    pub vehicle_id: str
+    pub registration_number: str
+    pub event_type: GeofenceEventType
+    pub dwell_minutes: i64
+    pub timestamp_iso: str
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum IncidentCategory {
+    VehicleBreakdown,
+    Accident,
+    DeliveryFailure,
+    DriverComplaint,
+    RouteDisruption,
+}
+
+pub fn incident_category_label(c: IncidentCategory) -> str {
+    match c {
+        .VehicleBreakdown => "Vehicle Breakdown",
+        .Accident => "Accident",
+        .DeliveryFailure => "Delivery Failure",
+        .DriverComplaint => "Driver Complaint",
+        .RouteDisruption => "Route Disruption",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum IncidentSeverity {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+pub fn incident_severity_label(s: IncidentSeverity) -> str {
+    match s {
+        .Low => "Low",
+        .Medium => "Medium",
+        .High => "High",
+        .Critical => "Critical",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum IncidentStatus {
+    Open,
+    Investigating,
+    Mitigated,
+    Resolved,
+}
+
+pub fn incident_status_label(s: IncidentStatus) -> str {
+    match s {
+        .Open => "Open",
+        .Investigating => "Investigating",
+        .Mitigated => "Mitigated",
+        .Resolved => "Resolved",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct IncidentAuditEntry {
+    pub id: str
+    pub timestamp_iso: str
+    pub actor: str
+    pub action: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct IncidentRecord {
+    pub id: str
+    pub title: str
+    pub category: IncidentCategory
+    pub severity: IncidentSeverity
+    pub status: IncidentStatus
+    pub vehicle_id: Option<str>
+    pub driver_id: Option<str>
+    pub shipment_id: Option<str>
+    pub route_id: Option<str>
+    pub location: str
+    pub assigned_to: str
+    pub description: str
+    pub reported_at_iso: str
+    pub resolved_at_iso: Option<str>
+    pub audit_log: Vec<IncidentAuditEntry>
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum FuelAnomalyType {
+    ExcessiveRefillVolume,
+    OdometerMismatch,
+    OffCorridorStation,
+    CostSpike,
+}
+
+pub fn fuel_anomaly_type_label(t: FuelAnomalyType) -> str {
+    match t {
+        .ExcessiveRefillVolume => "Excessive Refill Volume",
+        .OdometerMismatch => "Odometer Mismatch",
+        .OffCorridorStation => "Off-Corridor Station",
+        .CostSpike => "Cost Spike",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum FuelAnomalyStatus {
+    Flagged,
+    UnderReview,
+    Cleared,
+    ConfirmedTheft,
+}
+
+pub fn fuel_anomaly_status_label(s: FuelAnomalyStatus) -> str {
+    match s {
+        .Flagged => "Flagged",
+        .UnderReview => "Under Review",
+        .Cleared => "Cleared",
+        .ConfirmedTheft => "Confirmed Theft",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FuelAnomaly {
+    pub id: str
+    pub transaction_id: str
+    pub vehicle_id: str
+    pub registration_number: str
+    pub driver_name: str
+    pub anomaly_type: FuelAnomalyType
+    pub expected_litres: i64
+    pub recorded_litres: i64
+    pub variance_pct: i64
+    pub explanation: str
+    pub status: FuelAnomalyStatus
+    pub detected_at_iso: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct FastagTransaction {
+    pub id: str
+    pub vehicle_id: str
+    pub registration_number: str
+    pub route_id: str
+    pub plaza_name: str
+    pub amount_inr: i64
+    pub timestamp_iso: str
+    pub reconciled: bool
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum WarehouseStatus {
+    Operational,
+    NearCapacity,
+    Maintenance,
+}
+
+pub fn warehouse_status_label(s: WarehouseStatus) -> str {
+    match s {
+        .Operational => "Operational",
+        .NearCapacity => "Near Capacity",
+        .Maintenance => "Maintenance",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct WarehouseHub {
+    pub id: str
+    pub code: str
+    pub name: str
+    pub city: str
+    pub state: str
+    pub coordinates: LatLng
+    pub capacity_units: i64
+    pub occupied_units: i64
+    pub receiving_queue: i64
+    pub dispatch_queue: i64
+    pub avg_wait_min: i64
+    pub active_shipments: i64
+    pub status: WarehouseStatus
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ComplianceDocType {
+    VehicleRegistration,
+    ComprehensiveInsurance,
+    FitnessCertificate,
+    PucCertificate,
+    NationalPermit,
+    StatePermit,
+    DrivingLicence,
+    EWayBill,
+}
+
+pub fn compliance_doc_type_label(t: ComplianceDocType) -> str {
+    match t {
+        .VehicleRegistration => "Vehicle Registration (RC)",
+        .ComprehensiveInsurance => "Comprehensive Insurance",
+        .FitnessCertificate => "Fitness Certificate",
+        .PucCertificate => "PUC Certificate",
+        .NationalPermit => "National Permit",
+        .StatePermit => "State Permit",
+        .DrivingLicence => "Driving Licence",
+        .EWayBill => "E-Way Bill",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ComplianceVerificationStatus {
+    Verified,
+    ExpiringSoon,
+    Expired,
+    PendingReview,
+}
+
+pub fn compliance_status_label(s: ComplianceVerificationStatus) -> str {
+    match s {
+        .Verified => "Verified",
+        .ExpiringSoon => "Expiring Soon",
+        .Expired => "Expired",
+        .PendingReview => "Pending Review",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ComplianceDocument {
+    pub id: str
+    pub entity_type: str
+    pub entity_id: str
+    pub entity_label: str
+    pub doc_type: ComplianceDocType
+    pub document_number: str
+    pub issued_date: str
+    pub expiry_date: str
+    pub verification_status: ComplianceVerificationStatus
+    pub days_remaining: i64
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum VendorCategory {
+    TransportPartner,
+    ServiceWorkshop,
+    FuelAndToll,
+    ColdChainPartner,
+}
+
+pub fn vendor_category_label(c: VendorCategory) -> str {
+    match c {
+        .TransportPartner => "Transport Partner",
+        .ServiceWorkshop => "Service Workshop",
+        .FuelAndToll => "Fuel & Toll",
+        .ColdChainPartner => "Cold Chain Partner",
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum VendorStatus {
+    Active,
+    OnHold,
+    UnderReview,
+}
+
+pub fn vendor_status_label(s: VendorStatus) -> str {
+    match s {
+        .Active => "Active",
+        .OnHold => "On Hold",
+        .UnderReview => "Under Review",
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct VendorRecord {
+    pub id: str
+    pub name: str
+    pub category: VendorCategory
+    pub city: str
+    pub gstin: str
+    pub contact_person: str
+    pub phone: str
+    pub sla_score: i64
+    pub monthly_spend_inr: i64
+    pub active_contracts: i64
+    pub status: VendorStatus
+}
+
+@derive(Eq, Show, std.Json)
+pub struct CustomerComplaint {
+    pub id: str
+    pub shipment_id: str
+    pub customer_name: str
+    pub issue_type: str
+    pub description: str
+    pub status: str
+    pub created_at_iso: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct AuditLogEntry {
+    pub id: str
+    pub timestamp_iso: str
+    pub actor: str
+    pub role: str
+    pub module: str
+    pub action: str
+    pub target: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ApprovalRequest {
+    pub id: str
+    pub kind: str
+    pub reference_id: str
+    pub title: str
+    pub amount_inr: Option<i64>
+    pub requested_by: str
+    pub requested_at_iso: str
+    pub status: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct WebhookEndpoint {
+    pub id: str
+    pub name: str
+    pub url: str
+    pub events: Vec<str>
+    pub active: bool
+    pub last_delivery_iso: str
+    pub success_rate_pct: f64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct HistoricalTripWaypoint {
+    pub progress: f64
+    pub coordinates: LatLng
+    pub speed_kmh: i64
+    pub timestamp_iso: str
+    pub note: Option<str>
+}
+
+@derive(Eq, Show, std.Json)
+pub struct HistoricalTripRecord {
+    pub id: str
+    pub vehicle_id: str
+    pub route_id: str
+    pub date_str: str
+    pub start_location: str
+    pub end_location: str
+    pub distance_km: i64
+    pub duration_min: i64
+    pub stops_count: i64
+    pub deviations_count: i64
+    pub points: Vec<HistoricalTripWaypoint>
+}

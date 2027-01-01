@@ -1,0 +1,117 @@
+namespace fleetx.web
+
+priv fn body_text(r: http.Response) -> str {
+    match r.body {
+        .Text(s) => s.clone(),
+        .Bytes(bs) => std.text.from_utf8_slice(bs.view_of()) ?? "",
+        .Empty => "",
+        .SizedEmpty(_) => "",
+    }
+}
+
+test "all FleetX desktop and driver PWA routes return 200 and expected HTML" {
+    let store = fleetx.data.create_initial_store()
+    let r_root = dispatch_fleetx_request(mut store, .Get, "/", "")
+    assert r_root.status == 303u16
+
+    for path in [
+        "/control-tower",
+        "/dashboard",
+        "/live-fleet",
+        "/dispatch",
+        "/shipments",
+        "/shipments/SHP-1001",
+        "/pod",
+        "/routes",
+        "/routes/RT-001",
+        "/route-optimization",
+        "/vehicles",
+        "/vehicles/VH-001",
+        "/drivers",
+        "/drivers/DRV-001",
+        "/fuel",
+        "/maintenance",
+        "/warehouses",
+        "/incidents",
+        "/geofencing",
+        "/compliance",
+        "/financials",
+        "/customer-portal",
+        "/vendors",
+        "/copilot",
+        "/simulator",
+        "/notifications",
+        "/analytics",
+        "/reports",
+        "/system-health",
+        "/organizations",
+        "/settings",
+        "/driver/dashboard",
+        "/driver/my-vehicle",
+        "/driver/my-trips",
+        "/driver/shipments",
+        "/driver/navigation",
+        "/driver/proof-of-delivery",
+        "/driver/incidents",
+        "/driver/profile",
+    ] {
+        let res = dispatch_fleetx_request(mut store, .Get, path.clone(), "")
+        assert res.status == 200u16
+        let html = body_text(res)
+        assert html.contains("FleetX")
+    }
+
+    assert dispatch_fleetx_request(mut store, .Get, "/manifest.webmanifest", "").status == 200u16
+    assert dispatch_fleetx_request(mut store, .Get, "/branding/fleetx-mark.svg", "").status == 200u16
+    assert dispatch_fleetx_request(mut store, .Get, "/vehicles/INVALID-999", "").status == 404u16
+    assert dispatch_fleetx_request(mut store, .Get, "/shipments/INVALID-999", "").status == 404u16
+    assert dispatch_fleetx_request(mut store, .Get, "/routes/INVALID-999", "").status == 404u16
+    assert dispatch_fleetx_request(mut store, .Get, "/drivers/INVALID-999", "").status == 404u16
+    assert dispatch_fleetx_request(mut store, .Get, "/does-not-exist", "").status == 404u16
+}
+
+test "API endpoints support KPIs, CSV export, mutations, tenant switching, and simulation tick" {
+    let store = fleetx.data.create_initial_store()
+    let kpi_res = dispatch_fleetx_request(mut store, .Get, "/api/kpis", "")
+    assert kpi_res.status == 200u16
+    assert body_text(kpi_res).contains("\"total_vehicles\":100")
+
+    let csv_res = dispatch_fleetx_request(mut store, .Get, "/api/export/vehicles.csv", "")
+    assert csv_res.status == 200u16
+    assert body_text(csv_res).contains("VH-001")
+
+    let add_veh = dispatch_fleetx_request(
+        mut store,
+        .Post,
+        "/api/vehicles",
+        "registration_number=TN-01-ZZ-9988&manufacturer=Tata+Motors&model=LPT+1618&capacity_kg=16000",
+    )
+    assert add_veh.status == 303u16
+
+    let veh_list = dispatch_fleetx_request(mut store, .Get, "/api/vehicles", "")
+    assert body_text(veh_list).contains("TN-01-ZZ-9988")
+
+    let sw = dispatch_fleetx_request(
+        mut store,
+        .Post,
+        "/api/organizations/switch",
+        "organization_id=ORG-CHN-EXP",
+    )
+    assert sw.status == 303u16
+
+    let kpi_chn = dispatch_fleetx_request(mut store, .Get, "/api/kpis", "")
+    assert body_text(kpi_chn).contains("\"total_vehicles\":25")
+
+    let tick = dispatch_fleetx_request(mut store, .Post, "/api/simulate/tick", "")
+    assert tick.status == 303u16
+}
+
+@tag("native")
+test "http.App live router handles requests via http.call" {
+    let store = fleetx.data.create_initial_store()
+    provide { FleetStateLive(move store), FleetXApp } {
+        let res = http.call(.Get, "/api/kpis")
+        assert res.status == 200u16
+        assert body_text(res).contains("\"total_vehicles\":100")
+    }
+}

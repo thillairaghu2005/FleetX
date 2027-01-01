@@ -1,0 +1,465 @@
+namespace fleetx.web
+
+pub service FleetState {
+    fn snapshot() -> fleetx.data.FleetStore
+    fn mutate_store(f: (mut fleetx.data.FleetStore) -> str) -> str
+}
+
+priv fn release_fleet_mutex(move m: std.sync.Shared<std.sync.Mutex<fleetx.data.FleetStore>>) {
+    std.sync.Shared.release_mutex(move m)
+}
+
+pub layer FleetStateLive(move init: fleetx.data.FleetStore): FleetState {
+    let mutex: std.sync.Shared<std.sync.Mutex<fleetx.data.FleetStore>> = std.sync.Shared.new_mutex(move init)
+    defer release_fleet_mutex(move mutex)
+
+    fn snapshot() -> fleetx.data.FleetStore {
+        std.sync.Shared.with_mutex(mutex) { mut st =>
+            st.clone()
+        }
+    }
+
+    fn mutate_store(f: (mut fleetx.data.FleetStore) -> str) -> str {
+        std.sync.Shared.with_mutex(mutex) { mut st =>
+            f(mut st)
+        }
+    }
+}
+
+priv const R_ROOT: u32 = 1u32
+priv const R_CONTROL_TOWER: u32 = 2u32
+priv const R_DASHBOARD: u32 = 3u32
+priv const R_LIVE_FLEET: u32 = 4u32
+priv const R_DISPATCH: u32 = 5u32
+priv const R_SHIPMENTS: u32 = 6u32
+priv const R_SHIPMENT_DETAIL: u32 = 7u32
+priv const R_POD: u32 = 8u32
+priv const R_ROUTES: u32 = 9u32
+priv const R_ROUTE_DETAIL: u32 = 10u32
+priv const R_ROUTE_OPT: u32 = 11u32
+priv const R_VEHICLES: u32 = 12u32
+priv const R_VEHICLE_DETAIL: u32 = 13u32
+priv const R_DRIVERS: u32 = 14u32
+priv const R_DRIVER_DETAIL: u32 = 15u32
+priv const R_FUEL: u32 = 16u32
+priv const R_MAINTENANCE: u32 = 17u32
+priv const R_WAREHOUSES: u32 = 18u32
+priv const R_INCIDENTS: u32 = 19u32
+priv const R_GEOFENCING: u32 = 20u32
+priv const R_COMPLIANCE: u32 = 21u32
+priv const R_FINANCIALS: u32 = 22u32
+priv const R_CUSTOMER_PORTAL: u32 = 23u32
+priv const R_VENDORS: u32 = 24u32
+priv const R_COPILOT: u32 = 25u32
+priv const R_SIMULATOR: u32 = 26u32
+priv const R_NOTIFICATIONS: u32 = 27u32
+priv const R_ANALYTICS: u32 = 28u32
+priv const R_REPORTS: u32 = 29u32
+priv const R_SYSTEM_HEALTH: u32 = 30u32
+priv const R_ORGANIZATIONS: u32 = 31u32
+priv const R_SETTINGS: u32 = 32u32
+
+priv const R_DRIVER_ROOT: u32 = 33u32
+priv const R_DRIVER_SUB: u32 = 34u32
+priv const R_MANIFEST: u32 = 35u32
+priv const R_BRAND_MARK: u32 = 36u32
+priv const R_BRAND_WORDMARK: u32 = 37u32
+
+priv const R_API_HEALTH: u32 = 40u32
+priv const R_API_KPIS: u32 = 41u32
+priv const R_API_VEHICLES_GET: u32 = 42u32
+priv const R_API_VEHICLES_POST: u32 = 43u32
+priv const R_API_VEHICLE_ARCHIVE: u32 = 44u32
+priv const R_API_SHIPMENTS_GET: u32 = 45u32
+priv const R_API_SHIPMENTS_POST: u32 = 46u32
+priv const R_API_SHIPMENT_TRANSITION: u32 = 47u32
+priv const R_API_ORGS_GET: u32 = 48u32
+priv const R_API_ORGS_POST: u32 = 49u32
+priv const R_API_ORGS_SWITCH: u32 = 50u32
+priv const R_API_SIM_TICK: u32 = 51u32
+priv const R_API_COPILOT_GET: u32 = 52u32
+priv const R_API_EXPORT_CSV: u32 = 53u32
+priv const R_API_RESET: u32 = 54u32
+
+pub layer FleetXApp: http.App needs { FleetState } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", R_ROOT)?
+        b.add(.Get, "/control-tower", R_CONTROL_TOWER)?
+        b.add(.Get, "/dashboard", R_DASHBOARD)?
+        b.add(.Get, "/live-fleet", R_LIVE_FLEET)?
+        b.add(.Get, "/dispatch", R_DISPATCH)?
+        b.add(.Get, "/shipments", R_SHIPMENTS)?
+        b.add(.Get, "/shipments/{id}", R_SHIPMENT_DETAIL)?
+        b.add(.Get, "/pod", R_POD)?
+        b.add(.Get, "/routes", R_ROUTES)?
+        b.add(.Get, "/routes/{id}", R_ROUTE_DETAIL)?
+        b.add(.Get, "/route-optimization", R_ROUTE_OPT)?
+        b.add(.Get, "/vehicles", R_VEHICLES)?
+        b.add(.Get, "/vehicles/{id}", R_VEHICLE_DETAIL)?
+        b.add(.Get, "/drivers", R_DRIVERS)?
+        b.add(.Get, "/drivers/{id}", R_DRIVER_DETAIL)?
+        b.add(.Get, "/fuel", R_FUEL)?
+        b.add(.Get, "/maintenance", R_MAINTENANCE)?
+        b.add(.Get, "/warehouses", R_WAREHOUSES)?
+        b.add(.Get, "/incidents", R_INCIDENTS)?
+        b.add(.Get, "/geofencing", R_GEOFENCING)?
+        b.add(.Get, "/compliance", R_COMPLIANCE)?
+        b.add(.Get, "/financials", R_FINANCIALS)?
+        b.add(.Get, "/customer-portal", R_CUSTOMER_PORTAL)?
+        b.add(.Get, "/vendors", R_VENDORS)?
+        b.add(.Get, "/copilot", R_COPILOT)?
+        b.add(.Get, "/simulator", R_SIMULATOR)?
+        b.add(.Get, "/notifications", R_NOTIFICATIONS)?
+        b.add(.Get, "/analytics", R_ANALYTICS)?
+        b.add(.Get, "/reports", R_REPORTS)?
+        b.add(.Get, "/system-health", R_SYSTEM_HEALTH)?
+        b.add(.Get, "/organizations", R_ORGANIZATIONS)?
+        b.add(.Get, "/settings", R_SETTINGS)?
+
+        b.add(.Get, "/driver", R_DRIVER_ROOT)?
+        b.add(.Get, "/driver/{subpage}", R_DRIVER_SUB)?
+        b.add(.Get, "/manifest.webmanifest", R_MANIFEST)?
+        b.add(.Get, "/branding/fleetx-mark.svg", R_BRAND_MARK)?
+        b.add(.Get, "/branding/fleetx-wordmark.svg", R_BRAND_WORDMARK)?
+
+        b.add(.Get, "/api/health", R_API_HEALTH)?
+        b.add(.Get, "/api/kpis", R_API_KPIS)?
+        b.add(.Get, "/api/vehicles", R_API_VEHICLES_GET)?
+        b.add(.Post, "/api/vehicles", R_API_VEHICLES_POST)?
+        b.add(.Post, "/api/vehicles/{id}/archive", R_API_VEHICLE_ARCHIVE)?
+        b.add(.Get, "/api/shipments", R_API_SHIPMENTS_GET)?
+        b.add(.Post, "/api/shipments", R_API_SHIPMENTS_POST)?
+        b.add(.Post, "/api/shipments/{id}/transition", R_API_SHIPMENT_TRANSITION)?
+        b.add(.Get, "/api/organizations", R_API_ORGS_GET)?
+        b.add(.Post, "/api/organizations", R_API_ORGS_POST)?
+        b.add(.Post, "/api/organizations/switch", R_API_ORGS_SWITCH)?
+        b.add(.Post, "/api/simulate/tick", R_API_SIM_TICK)?
+        b.add(.Get, "/api/copilot", R_API_COPILOT_GET)?
+        b.add(.Get, "/api/export/{entity}", R_API_EXPORT_CSV)?
+        b.add(.Post, "/api/reset", R_API_RESET)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let method = req.method()
+        let p_str = std.text.from_utf8_slice(req.path()) ?? "/"
+        let q_str = std.text.from_utf8_slice(req.query()) ?? ""
+        let target = if q_str.is_empty() { p_str } else { "$p_str?$q_str" }
+        let body_str = std.text.from_utf8_slice(req.body_bytes()) ?? ""
+        let resp_json = FleetState.mutate_store() { mut st =>
+            let resp = dispatch_fleetx_request(mut st, method, target, body_str)
+            std.json.encode(SerializedHttpResponse {
+                status: resp.status,
+                content_type: resp.content_type.clone(),
+                headers: resp.headers.clone(),
+                body_text: match resp.body {
+                    .Text(s) => s.clone(),
+                    .Bytes(bs) => std.text.from_utf8_slice(bs.view_of()) ?? "",
+                    .Empty => "",
+                    .SizedEmpty(_) => "",
+                },
+            })
+        }
+        let decoded = std.json.decode<SerializedHttpResponse>(resp_json) catch {
+            std.json.Bad { .. } => return http.Response.error_json(500u16, "internal_error", "Response encoding failure")
+        }
+        let out = if decoded.body_text.is_empty() {
+            http.Response.empty(decoded.status)
+        } else {
+            http.Response.text(decoded.status, decoded.body_text)
+        }
+        if !decoded.content_type.is_empty() {
+            out = out.with_content_type(decoded.content_type)
+        }
+        if decoded.headers.starts_with("Location: ") {
+            let loc = decoded.headers[10..decoded.headers.len()].trim()
+            out = out.with_header("Location", loc)
+        }
+        out
+    }
+}
+
+@derive(std.Json)
+priv struct SerializedHttpResponse {
+    pub status: u16
+    pub content_type: str
+    pub headers: str
+    pub body_text: str
+}
+
+pub fn dispatch_fleetx_request(
+    mut store: fleetx.data.FleetStore,
+    method: http.Method,
+    target: str,
+    body_str: str,
+) -> http.Response {
+    let path = target.clone()
+    let q_raw = ""
+    match try target.find("?") {
+        .Ok(q_idx) => {
+            path = target[0..q_idx].clone()
+            q_raw = target[(q_idx + 1)..target.len()].clone()
+        },
+        .Err(_) => {},
+    }
+    let qp = parse_kv_pairs(q_raw)
+    let form = parse_kv_pairs(body_str)
+
+    if method == .Get {
+        if path == "/" {
+            return redirect_response("/dashboard")
+        }
+        if path == "/control-tower" {
+            return http.Response.html(200u16, move render_control_tower_page(store))
+        }
+        if path == "/dashboard" {
+            return http.Response.html(200u16, move render_dashboard_page(store))
+        }
+        if path == "/live-fleet" {
+            return http.Response.html(200u16, move render_live_fleet_page(store))
+        }
+        if path == "/dispatch" {
+            return http.Response.html(200u16, move render_dispatch_page(store))
+        }
+        if path == "/shipments" {
+            return http.Response.html(200u16, move render_shipments_page(store, qp.get("q") ?? "", qp.get("status") ?? ""))
+        }
+        if path.starts_with("/shipments/") && path.len() > 11 {
+            let sid = path[11..path.len()].clone()
+            if render_shipment_detail_page(store, sid) is .Some(page) {
+                return http.Response.html(200u16, move page)
+            }
+            return http.Response.html(404u16, move render_not_found_page(store, path))
+        }
+        if path == "/pod" {
+            return http.Response.html(200u16, move render_pod_page(store))
+        }
+        if path == "/routes" {
+            return http.Response.html(200u16, move render_routes_page(store))
+        }
+        if path.starts_with("/routes/") && path.len() > 8 {
+            let rt_id = path[8..path.len()].clone()
+            if render_route_detail_page(store, rt_id) is .Some(page) {
+                return http.Response.html(200u16, move page)
+            }
+            return http.Response.html(404u16, move render_not_found_page(store, path))
+        }
+        if path == "/route-optimization" {
+            let rt_id = qp.get("route_id") ?? "RT-001"
+            let wt = std.num.parse_i64(qp.get("weight_kg") ?? "8000") ?? 8000
+            return http.Response.html(200u16, move render_route_optimization_page(store, rt_id, wt))
+        }
+        if path == "/vehicles" {
+            return http.Response.html(200u16, move render_vehicles_page(store, qp.get("q") ?? ""))
+        }
+        if path.starts_with("/vehicles/") && path.len() > 10 {
+            let vid = path[10..path.len()].clone()
+            if render_vehicle_detail_page(store, vid) is .Some(page) {
+                return http.Response.html(200u16, move page)
+            }
+            return http.Response.html(404u16, move render_not_found_page(store, path))
+        }
+        if path == "/drivers" {
+            return http.Response.html(200u16, move render_drivers_page(store))
+        }
+        if path.starts_with("/drivers/") && path.len() > 9 {
+            let did = path[9..path.len()].clone()
+            if render_driver_detail_page(store, did) is .Some(page) {
+                return http.Response.html(200u16, move page)
+            }
+            return http.Response.html(404u16, move render_not_found_page(store, path))
+        }
+        if path == "/fuel" {
+            return http.Response.html(200u16, move render_fuel_page(store))
+        }
+        if path == "/maintenance" {
+            return http.Response.html(200u16, move render_maintenance_page(store))
+        }
+        if path == "/warehouses" {
+            return http.Response.html(200u16, move render_warehouses_page(store))
+        }
+        if path == "/incidents" {
+            return http.Response.html(200u16, move render_incidents_page(store))
+        }
+        if path == "/geofencing" {
+            return http.Response.html(200u16, move render_geofencing_page(store))
+        }
+        if path == "/compliance" {
+            return http.Response.html(200u16, move render_compliance_page(store))
+        }
+        if path == "/financials" {
+            return http.Response.html(200u16, move render_financials_page(store))
+        }
+        if path == "/customer-portal" {
+            return http.Response.html(200u16, move render_customer_portal_page(store, qp.get("tracking") ?? ""))
+        }
+        if path == "/vendors" {
+            return http.Response.html(200u16, move render_vendors_page(store))
+        }
+        if path == "/copilot" {
+            return http.Response.html(200u16, move render_copilot_page(store, qp.get("q") ?? ""))
+        }
+        if path == "/simulator" {
+            let av = std.num.parse_i64(qp.get("added_vehicles") ?? "10") ?? 10
+            let fd = std.num.parse_i64(qp.get("fuel_delta_pct") ?? "5") ?? 5
+            let dp = std.num.parse_i64(qp.get("delay_pct") ?? "8") ?? 8
+            return http.Response.html(200u16, move render_simulator_page(store, av, fd, dp))
+        }
+        if path == "/notifications" {
+            return http.Response.html(200u16, move render_notifications_page(store))
+        }
+        if path == "/analytics" {
+            return http.Response.html(200u16, move render_analytics_page(store))
+        }
+        if path == "/reports" {
+            return http.Response.html(200u16, move render_reports_page(store))
+        }
+        if path == "/system-health" {
+            return http.Response.html(200u16, move render_system_health_page(store))
+        }
+        if path == "/organizations" {
+            return http.Response.html(200u16, move render_organizations_page(store))
+        }
+        if path == "/settings" {
+            return http.Response.html(200u16, move render_settings_page(store))
+        }
+        if path == "/driver" {
+            return redirect_response("/driver/dashboard")
+        }
+        if path.starts_with("/driver/") && path.len() > 8 {
+            let sub = path[8..path.len()].clone()
+            if sub == "dashboard" || sub == "my-vehicle" || sub == "my-trips" || sub == "shipments" || sub == "navigation" || sub == "proof-of-delivery" || sub == "incidents" || sub == "profile" {
+                return http.Response.html(200u16, move render_driver_pwa_page(store, sub))
+            }
+            return http.Response.html(404u16, move render_not_found_page(store, path))
+        }
+        if path == "/manifest.webmanifest" {
+            return http.Response.text(200u16, MANIFEST_JSON.clone()).with_content_type("application/manifest+json")
+        }
+        if path == "/branding/fleetx-mark.svg" {
+            return http.Response.text(200u16, BRAND_MARK_SVG.clone()).with_content_type("image/svg+xml")
+        }
+        if path == "/branding/fleetx-wordmark.svg" {
+            return http.Response.text(200u16, BRAND_WORDMARK_SVG.clone()).with_content_type("image/svg+xml")
+        }
+        if path == "/api/health" {
+            let report = fleetx.core.audit_integrity(
+                store.dataset.vehicles.view_of(), store.dataset.drivers.view_of(),
+                store.dataset.shipments.view_of(), store.dataset.routes.view_of(),
+                store.dataset.maintenance.view_of(), store.dataset.fuel.view_of(),
+                store.dataset.dispatches.view_of(), store.dataset.proofs_of_delivery.view_of(),
+                store.dataset.incidents.len(), store.dataset.compliance_docs.len(),
+            )
+            return http.Response.json(200u16, report)
+        }
+        if path == "/api/kpis" {
+            let kpis = fleetx.intel.compute_fleet_kpis(
+                fleetx.data.active_vehicles(store).view_of(),
+                store.dataset.drivers.view_of(),
+                fleetx.data.active_shipments(store).view_of(),
+                store.dataset.maintenance.view_of(),
+                store.dataset.fuel.view_of(),
+            )
+            return http.Response.json(200u16, kpis)
+        }
+        if path == "/api/vehicles" {
+            return http.Response.json(200u16, fleetx.data.active_vehicles(store))
+        }
+        if path == "/api/shipments" {
+            return http.Response.json(200u16, fleetx.data.active_shipments(store))
+        }
+        if path == "/api/organizations" {
+            return http.Response.json(200u16, store.organizations)
+        }
+        if path == "/api/copilot" {
+            let q = qp.get("q") ?? "monthly summary"
+            return http.Response.json(200u16, fleetx.intel.answer_copilot_query(q, store))
+        }
+        if path.starts_with("/api/export/") && path.len() > 12 {
+            let ent = path[12..path.len()].clone()
+            return export_csv_response(store, ent)
+        }
+    }
+
+    if method == .Post {
+        if path == "/api/vehicles" {
+            let plate = form.get("registration_number") ?? ""
+            let mfg = form.get("manufacturer") ?? "Tata Motors"
+            let mdl = form.get("model") ?? "LPT 1618"
+            let cap = std.num.parse_i64(form.get("capacity_kg") ?? "16200") ?? 16200
+            return match fleetx.data.create_vehicle_in_active_org(mut store, plate, .Truck, mfg, mdl, .Diesel, cap, "RT-001") {
+                .Ok(_) => redirect_response("/vehicles"),
+                .Err(e) => http.Response.error_json(400u16, "validation_error", e),
+            }
+        }
+        if path.starts_with("/api/vehicles/") && path.ends_with("/archive") && path.len() > 22 {
+            let vid = path[14..(path.len() - 8)].clone()
+            let _ = fleetx.data.archive_vehicle_in_active_org(mut store, vid, true)
+            return redirect_response("/vehicles/$vid")
+        }
+        if path == "/api/shipments" {
+            let cust = form.get("customer_name") ?? ""
+            let rt_id = form.get("route_id") ?? "RT-001"
+            let wt = std.num.parse_i64(form.get("weight_kg") ?? "1500") ?? 1500
+            let val = std.num.parse_i64(form.get("value_inr") ?? "185000") ?? 185000
+            return match fleetx.data.create_shipment_in_active_org(mut store, cust, "+91 98401 12345", rt_id, .None, wt, val, .GeneralFreight, .Standard) {
+                .Ok(_) => redirect_response("/shipments"),
+                .Err(e) => http.Response.error_json(400u16, "validation_error", e),
+            }
+        }
+        if path.starts_with("/api/shipments/") && path.ends_with("/transition") && path.len() > 26 {
+            let sid = path[15..(path.len() - 11)].clone()
+            let st_str = form.get("status") ?? ""
+            let note = form.get("note") ?? ""
+            let next_st = match fleetx.core.parse_shipment_status(st_str) {
+                .Some(s) => s,
+                .None => return http.Response.error_json(400u16, "invalid_status", "Unknown status '$st_str'"),
+            }
+            return match fleetx.data.transition_shipment_in_active_org(mut store, sid, next_st, note) {
+                .Ok(_) => redirect_response("/shipments/$sid"),
+                .Err(e) => http.Response.error_json(400u16, "invalid_transition", e),
+            }
+        }
+        if path == "/api/organizations" {
+            let name = form.get("name") ?? ""
+            let email = form.get("email") ?? ""
+            let city = form.get("city") ?? "Chennai"
+            return match fleetx.data.create_organization(mut store, fleetx.data.CreateOrganizationInput {
+                name,
+                slug: "",
+                industry: "Logistics Provider",
+                city,
+                state: "Tamil Nadu",
+                email,
+                phone: "+91 44 4000 1200",
+            }) {
+                .Ok(_) => redirect_response("/organizations"),
+                .Err(e) => http.Response.error_json(400u16, "validation_error", e),
+            }
+        }
+        if path == "/api/organizations/switch" {
+            let oid = form.get("organization_id") ?? ""
+            return match fleetx.data.switch_organization(mut store, oid) {
+                .Ok(()) => redirect_response("/control-tower"),
+                .Err(e) => http.Response.error_json(404u16, "not_found", e),
+            }
+        }
+        if path == "/api/simulate/tick" {
+            let _ = fleetx.data.tick_simulation(mut store)
+            return redirect_response("/live-fleet")
+        }
+        if path == "/api/reset" {
+            store = fleetx.data.create_initial_store()
+            return redirect_response("/settings")
+        }
+    }
+
+    http.Response.html(404u16, move render_not_found_page(store, path))
+}
+
+priv fn parse_query_str(raw: str) -> Map<str, str> {
+    if raw.starts_with("?") && raw.len() > 1 {
+        parse_kv_pairs(raw[1..raw.len()].clone())
+    } else {
+        parse_kv_pairs(raw)
+    }
+}

@@ -1,0 +1,50 @@
+namespace fleetx.core
+
+@derive(Copy, Eq, Show)
+pub enum Permission {
+    OrganizationsCreate,
+    OrganizationsEdit,
+    OrganizationsArchive,
+    OrganizationsSwitchAll,
+    MembersManage,
+    VehiclesCreate,
+    VehiclesEdit,
+    VehiclesDelete,
+    VehiclesArchive,
+    ShipmentsCreate,
+    ShipmentsEdit,
+    ShipmentsArchive,
+    ShipmentsCancel,
+    DispatchAssign,
+    DispatchApprove,
+    MaintenanceSchedule,
+    MaintenanceApprove,
+    FinancialsRead,
+    ComplianceVerify,
+    SettingsOrg,
+    DriverPwaOperate,
+    CustomerPortalRead,
+}
+
+pub fn has_permission(role: EnterpriseRole, perm: Permission) -> bool {
+    match role {
+        .SuperAdministrator => true,
+        .OrganizationAdministrator => perm != .DriverPwaOperate && perm != .CustomerPortalRead,
+        .FleetManager => {
+            perm == .VehiclesCreate || perm == .VehiclesEdit || perm == .VehiclesArchive ||
+            perm == .ShipmentsCreate || perm == .DispatchAssign || perm == .DispatchApprove ||
+            perm == .MaintenanceSchedule || perm == .MaintenanceApprove || perm == .ComplianceVerify
+        },
+        .Dispatcher => {
+            perm == .ShipmentsCreate || perm == .ShipmentsEdit ||
+            perm == .ShipmentsCancel || perm == .DispatchAssign
+        },
+        .Driver => perm == .DriverPwaOperate,
+        .MaintenanceManager => {
+            perm == .VehiclesEdit || perm == .MaintenanceSchedule || perm == .MaintenanceApprove
+        },
+        .FinanceManager => perm == .FinancialsRead || perm == .MaintenanceApprove,
+        .Customer => perm == .CustomerPortalRead,
+        .ReadOnlyAuditor => perm == .FinancialsRead,
+    }
+}

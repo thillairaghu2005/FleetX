@@ -1,0 +1,63 @@
+namespace fleetx.intel
+
+test "fleet kpis match exact seeded counts" {
+    let ds = fleetx.data.create_initial_dataset()
+    let kpis = compute_fleet_kpis(
+        ds.vehicles.view_of(),
+        ds.drivers.view_of(),
+        ds.shipments.view_of(),
+        ds.maintenance.view_of(),
+        ds.fuel.view_of(),
+    )
+    assert kpis.total_vehicles == 100
+    assert kpis.in_transit_vehicles == 46
+    assert kpis.total_drivers == 75
+    assert kpis.total_shipments == 500
+    assert kpis.overdue_maintenance_count == 10
+}
+
+test "predictive health, behaviour, route optimization, financials, copilot, and stress fleet" {
+    let store = fleetx.data.create_initial_store()
+    let ds = store.dataset
+
+    let health = compute_predictive_health(ds.vehicles.view_of(), ds.maintenance.view_of())
+    assert health.len() == 100
+
+    let behaviour = compute_driver_behaviour(ds.drivers.view_of())
+    assert behaviour.len() == 75
+
+    let risks = compute_shipment_risk(ds.shipments.view_of(), ds.routes.view_of(), ds.vehicles.view_of())
+    assert risks.len() > 0
+
+    let opt = optimize_route_plan(ds.routes[0], ds.vehicles.view_of(), ds.drivers.view_of(), 8000, .Express)
+    assert opt.distance_saved_km >= 4
+    assert opt.time_saved_min >= 10
+    assert opt.fuel_cost_saved_inr > 0
+
+    let fin = compute_financial_intelligence(
+        ds.vehicles.view_of(), ds.shipments.view_of(), ds.fuel.view_of(),
+        ds.maintenance.view_of(), ds.fastag_transactions.view_of(),
+    )
+    assert fin.total_revenue_inr > 0
+    assert fin.monthly_margins.len() == 6
+
+    let kpis = compute_fleet_kpis(
+        ds.vehicles.view_of(), ds.drivers.view_of(), ds.shipments.view_of(),
+        ds.maintenance.view_of(), ds.fuel.view_of(),
+    )
+    let sim = run_what_if_simulation(kpis, fin, WhatIfScenarioInput {
+        added_vehicles: 10,
+        fuel_price_delta_pct: 5,
+        corridor_delay_pct: 8,
+    })
+    assert sim.projected_monthly_capacity_shipments > 500
+
+    let cp_maint = answer_copilot_query("maintenance cost", store)
+    assert cp_maint.title.contains("Maintenance")
+    let cp_delay = answer_copilot_query("delayed shipments", store)
+    assert cp_delay.title.contains("Delayed")
+
+    let stress = build_stress_fleet(1000, ds.vehicles.view_of(), ds.routes.view_of())
+    assert stress.len() == 1000
+    assert ds.vehicles.len() == 100
+}

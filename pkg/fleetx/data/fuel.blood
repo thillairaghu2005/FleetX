@@ -1,0 +1,105 @@
+namespace fleetx.data
+
+priv fn fuel_price_range(ft: fleetx.core.FuelType) -> (f64, f64) {
+    match ft {
+        .Diesel => (92.4, 96.2),
+        .Petrol => (101.2, 105.8),
+        .CNG => (83.5, 88.2),
+        .Electric => (12.5, 16.0),
+    }
+}
+
+pub fn generate_fuel_transactions(
+    vehicles: [fleetx.core.Vehicle],
+    drivers: [fleetx.core.Driver],
+) -> Vec<fleetx.core.FuelTransaction> {
+    let stations: [str; 10] = [
+        "IndianOil Highway Hub - Sriperumbudur",
+        "BPCL Fleet Station - Hosur",
+        "HPCL Express Depot - Nelamangala",
+        "IOCL Corridor Pump - Shamshabad",
+        "Shell Mobility - Coimbatore Bypass",
+        "Reliance Jio-bp - Pune Expressway",
+        "BPCL Fuel Park - Vijayawada",
+        "ChargeZone EV Hub - Whitefield",
+        "Tata Power EZ Charge - Guindy",
+        "HPCL CNG Station - Vellore",
+    ]
+    let driver_names: Map<str, str> = Map.new()
+    for d in drivers {
+        driver_names.insert(d.id.clone(), d.name.clone())
+    }
+
+    let rng = fleetx.core.create_rng(6113u32)
+    let out: Vec<fleetx.core.FuelTransaction> = []
+
+    for i in 0i64..240i64 {
+        let id = "FUL-${1001 + i}"
+        let v = vehicles[(i % vehicles.len().to_i64()).to_u64()]
+        let driver_id: Option<str> = if v.assigned_driver_id is .Some(did) {
+            .Some(did.clone())
+        } else if drivers.len() > 0 {
+            .Some(drivers[(i % drivers.len().to_i64()).to_u64()].id.clone())
+        } else {
+            .None
+        }
+        let driver_name = if driver_id is .Some(did) {
+            driver_names.get(did) ?? "Unassigned"
+        } else {
+            "Unassigned"
+        }
+
+        let (min_p, max_p) = fuel_price_range(v.fuel_type)
+        let price = fleetx.core.round_2_decimals(min_p + fleetx.core.rng_next_f64(mut rng) * (max_p - min_p))
+        let qty = if v.vehicle_type == .Heavy {
+            std.f64.round(140.0 + fleetx.core.rng_next_f64(mut rng) * 180.0).to_i64()
+        } else if v.vehicle_type == .Truck {
+            std.f64.round(75.0 + fleetx.core.rng_next_f64(mut rng) * 110.0).to_i64()
+        } else if v.fuel_type == .Electric {
+            std.f64.round(28.0 + fleetx.core.rng_next_f64(mut rng) * 44.0).to_i64()
+        } else {
+            std.f64.round(22.0 + fleetx.core.rng_next_f64(mut rng) * 42.0).to_i64()
+        }
+        let total_cost = std.f64.round(qty.to_f64() * price).to_i64()
+        let station = if v.fuel_type == .Electric {
+            stations[(7 + (i % 2)).to_u64()]
+        } else if v.fuel_type == .CNG {
+            stations[9]
+        } else {
+            stations[(i % 7).to_u64()]
+        }
+
+        let days_ago = std.f64.floor((i.to_f64() / 240.0) * 175.0 + fleetx.core.rng_next_f64(mut rng) * 5.0).to_i64()
+        let hour_off = -fleetx.core.rng_range_i64(mut rng, 10) * 10
+        let odo = if v.mileage_km - days_ago * 120 > 4000 { v.mileage_km - days_ago * 120 } else { 4000 }
+
+        out.push(fleetx.core.FuelTransaction {
+            id,
+            vehicle_id: v.id.clone(),
+            registration_number: v.registration_number.clone(),
+            driver_id: move driver_id,
+            driver_name: move driver_name,
+            fuel_type: v.fuel_type,
+            station: station.clone(),
+            quantity_litres: qty,
+            price_per_litre_inr: price,
+            total_cost_inr: total_cost,
+            odometer_km: odo,
+            transaction_date: fleetx.core.days_ago_iso(days_ago, hour_off),
+        })
+    }
+
+    // Newest first (ascending days_ago already nearly ordered; insertion sort keeps deterministic descending ISO order)
+    let n = out.len()
+    for i in 1..n {
+        let j = i
+        while j > 0 && out[j - 1].transaction_date < out[j].transaction_date {
+            let tmp = out[j - 1].clone()
+            out[j - 1] = out[j].clone()
+            out[j] = move tmp
+            j -= 1
+        }
+    }
+
+    out
+}
